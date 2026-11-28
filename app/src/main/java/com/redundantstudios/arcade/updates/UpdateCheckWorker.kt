@@ -5,6 +5,8 @@ import androidx.work.Worker
 import androidx.work.WorkerParameters
 import com.redundantstudios.arcade.notifications.ArcadeNotifier
 import com.redundantstudios.arcade.util.SettingsManager
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
 /**
  * Background update check, every six hours.
@@ -26,17 +28,40 @@ class UpdateCheckWorker(
         // Nothing to say to someone who never asked to hear from us.
         if (!SettingsManager.newsEnabled) return Result.success()
 
+        /* Play's callbacks are posted to the main thread. This worker runs on
+           WorkManager's background thread, so it can wait for them without
+           blocking the UI.
+
+           The old code returned Result.success() immediately, before the check
+           had even reached Play, so WorkManager believed the job was done and
+           could not retry a real failure. Waiting here makes the result honest;
+           the timeouts stop a silent Play Store from hanging the worker. */
+        val finished = CountDownLatch(1)
         AppUpdate.check(context) { state ->
-            if (state != AppUpdate.State.Available) return@check
-            AppUpdate.availableVersionCode(context) { offered ->
-                if (offered <= 0) return@availableVersionCode
-                // Already offered in-app for this release, or already announced.
-                if (SettingsManager.updatePromptedVersion == offered) return@availableVersionCode
-                if (SettingsManager.updateNotifiedVersion == offered) return@availableVersionCode
-                SettingsManager.updateNotifiedVersion = offered
-                ArcadeNotifier.postUpdateAvailable(context, force = true)
+            try {
+                if (state == AppUpdate.State.Available) {
+                    val versionKnown = CountDownLatch(1)
+                    AppUpdate.availableVersionCode(context) { offered ->
+                        try {
+                            // Already offered in-app for this release, or already announced.
+                            if (offered > 0 &&
+                                SettingsManager.updatePromptedVersion != offered &&
+                                SettingsManager.updateNotifiedVersion != offered
+                            ) {
+                                SettingsManager.updateNotifiedVersion = offered
+                                ArcadeNotifier.postUpdateAvailable(context, force = true)
+                            }
+                        } finally {
+                            versionKnown.countDown()
+                        }
+                    }
+                    versionKnown.await(15, TimeUnit.SECONDS)
+                }
+            } finally {
+                finished.countDown()
             }
         }
+        finished.await(30, TimeUnit.SECONDS)
 
         return Result.success()
     }

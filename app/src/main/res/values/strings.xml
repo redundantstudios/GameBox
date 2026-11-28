@@ -70,6 +70,7 @@
     <string name="idea_card_hint">Report a problem, suggest a feature, or pitch a game. Your idea could become the next game in Shell</string>
     <string name="idea_mail_to">redundantstudios79@gmail.com</string>
     <string name="idea_mail_subject">Shell idea / issue / suggestion</string>
+    <string name="idea_no_mail_app">No mail app found. Write to redundantstudios79@gmail.com</string>
     <!-- Shown when someone presses system back inside a game. They are meant
          to leave through the in-game menu, but are never trapped. -->
     <string name="game_back_hint">Use the menu to leave the game</string>

@@ -27,8 +27,15 @@ android {
 // starts null and is stamped on the first launch of any version.
 // 1.3.0 adds Snakes & Ladders and resets the NEW window so the whole
 // catalogue wears the tag for ten days. Play requires a strictly higher code.
-versionCode 4
-versionName "1.3.0"
+//
+// 1.4.0 (versionCode 5) is ALREADY LIVE on Play but was never committed to
+// this history - the tree here is still 1.3.0. Play rejects any upload whose
+// versionCode is not strictly higher than the live one, so the stability fix
+// release is 1.4.1 / 6. If the 1.4.0 game changes live somewhere else, merge
+// them into this branch BEFORE bundling, or this upload would ship the 1.3.0
+// catalogue with the 1.4.1 version number.
+versionCode 6
+versionName "1.4.1"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
     }
 

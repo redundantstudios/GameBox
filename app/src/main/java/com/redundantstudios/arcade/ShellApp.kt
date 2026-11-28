@@ -17,40 +17,71 @@ import com.redundantstudios.arcade.util.SettingsManager
  * top of it) and the music walked in well after the UI was already up and being
  * tapped.
  *
- * An [Application] is created before ANY activity, so kicking the decode off
- * here gives it the whole of the cold-start window to finish. By the time the
- * home screen resumes the loop is already decoded and playing, and the music is
- * simply there from the first frame the player can see.
+ * The decode is kicked off the moment the FIRST ACTIVITY is created - still
+ * inside the cold-start window, before the home screen resumes - so the loop is
+ * already decoded and playing by the time the player can see anything. It is
+ * deliberately not started from `onCreate()` itself: that also runs for
+ * background WorkManager jobs, which have no screen and no music to warm.
  */
 class ShellApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
         SettingsManager.init(this)
+
+        /* AUDIO AND THE AD CLOCK WAIT FOR THE FIRST SCREEN.
+         *
+         * `Application.onCreate()` runs on EVERY process start, including the
+         * two WorkManager jobs this app schedules (update check every six
+         * hours, reminder every 24). Decoding the ~20 MB BGM for a background
+         * job that will never show a screen was pure waste, and treating that
+         * job as "the app was opened" also restarted the interstitial clock and
+         * counted a session the player never had.
+         *
+         * Waiting for the first activity keeps the original intent - the decode
+         * still starts before the home screen resumes, so the music is ready
+         * when the splash lifts - while a background-only start now does
+         * neither. */
+        var uiStarted = false
         try {
-            ShellAudio.warmUp(this)
+            registerActivityLifecycleCallbacks(object : Application.ActivityLifecycleCallbacks {
+                override fun onActivityCreated(activity: android.app.Activity, state: android.os.Bundle?) {
+                    if (uiStarted) return
+                    uiStarted = true
+                    try {
+                        ShellAudio.warmUp(this@ShellApp)
+                    } catch (e: Throwable) {
+                        // Audio is never worth failing app startup over.
+                        Log.w("ShellApp", "Audio warm-up skipped: ${e.message}")
+                    }
+                    try {
+                        /*
+                         * THE APP WAS OPENED. The ad clock starts here.
+                         *
+                         * The interstitial gap is measured from the last ad, so
+                         * with nothing recorded - a fresh install, or the first
+                         * session - there was no gap at all and the very first ad
+                         * was allowed the instant the player lost their first
+                         * game. The worst possible moment for it.
+                         *
+                         * The first screen appearing is the honest signal that
+                         * the app was opened: it cannot fire for a background
+                         * worker, and it is anchored once per process.
+                         */
+                        com.redundantstudios.arcade.ads.AdPolicy.onAppOpened(this@ShellApp)
+                    } catch (e: Throwable) {
+                        Log.w("ShellApp", "ad clock anchor skipped: ${e.message}")
+                    }
+                }
+                override fun onActivityStarted(activity: android.app.Activity) {}
+                override fun onActivityResumed(activity: android.app.Activity) {}
+                override fun onActivityPaused(activity: android.app.Activity) {}
+                override fun onActivityStopped(activity: android.app.Activity) {}
+                override fun onActivitySaveInstanceState(activity: android.app.Activity, state: android.os.Bundle) {}
+                override fun onActivityDestroyed(activity: android.app.Activity) {}
+            })
         } catch (e: Throwable) {
-            // Audio is never worth failing app startup over.
-            Log.w("ShellApp", "Audio warm-up skipped: ${e.message}")
-        }
-        try {
-            /*
-             * THE APP WAS OPENED. The ad clock starts here.
-             *
-             * The interstitial gap is measured from the last ad, so with nothing
-             * recorded - a fresh install, or the first session - there was no gap
-             * at all and the very first ad was allowed the instant the player
-             * lost their first game. The worst possible moment for it.
-             *
-             * The process starting is the honest signal that the app was
-             * opened. It is also what makes this work for a player who goes to
-             * the home screen and straight back into a game: the clock is
-             * anchored once, when the app opens, and not every time an
-             * activity changes.
-             */
-            com.redundantstudios.arcade.ads.AdPolicy.onAppOpened(this)
-        } catch (e: Throwable) {
-            Log.w("ShellApp", "ad clock anchor skipped: ${e.message}")
+            Log.w("ShellApp", "startup hook not installed: ${e.message}")
         }
         try {
             /*

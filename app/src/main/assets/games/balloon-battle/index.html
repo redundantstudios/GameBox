@@ -738,20 +738,14 @@ function layoutZones(){
       jx=lx;jy=botY;
       dx=w-hMx-dashR;dy=botY;
     }else if(n===2){
-      /* TWO PLAYERS: ONE AT THE BOTTOM, ONE AT THE TOP, ROTATED 180 DEGREES
-         FROM EACH OTHER. Both used to sit along the bottom edge (bottom-left and
-         bottom-right), which meant the two people playing had to sit side by
-         side and reach across the same edge of the phone.
-
-         The intended play here is the phone flat on a table between two people
-         facing each other, so each one's controls belong on their own side:
-         P1 works the bottom, P2 works the top, and P2's pair is P1's pair turned
-         through 180 degrees - joystick in the far corner from P1's joystick,
-         dash on the other side of it. Reaching for your own controls then needs
-         no crossing over, and a thumb resting on the bezel does not cover the
-         other player's side. */
-      if(s===0){jx=lx;jy=botY;dx=jx+c2c;dy=jy;}
-      else{jx=rx;jy=topY;dx=jx-c2c;dy=jy;}
+      /* TWO PLAYERS - SAME LAYOUT AS EGG RUSH.
+         P1: joystick bottom-left, DASH top-left.
+         P2: joystick top-right,    DASH bottom-right.
+         Stick and button sit on opposite diagonal corners for each player, so a
+         thumb never has to cross the other player's half of the phone. The old
+         layout kept both pairs on the same edge (dash beside its stick). */
+      if(s===0){jx=lx;jy=botY;dx=hMx+dashR;dy=tMx+dashR;}
+      else{jx=rx;jy=topY;dx=w-hMx-dashR;dy=h-bMx-dashR;}
     }else if(s===0){
       jx=lx;jy=botY;dx=jx+c2c;dy=jy;
     }else if(s===1){

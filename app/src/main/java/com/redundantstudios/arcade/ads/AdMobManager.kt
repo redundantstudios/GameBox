@@ -305,6 +305,9 @@ class AdMobManager(private val activity: Activity) {
         onAdUnavailable: () -> Unit
     ) {
         if (destroyed) return
+        // A game screen that is already leaving cannot show an ad; presenting
+        // one here is what throws on some OEM builds.
+        if (!activityAlive()) return
         /* Prefer the primary slot, but a cached backup is just as good - the
            player tapped, so show whatever is ready instead of fetching. */
         val ad = rewardedAd ?: rewardedBackup
@@ -325,18 +328,12 @@ class AdMobManager(private val activity: Activity) {
         ad.fullScreenContentCallback = object : FullScreenContentCallback() {
             override fun onAdShowedFullScreenContent() {
                 // Cross-dissolve into the ad instead of a hard activity cut.
-                activity.overridePendingTransition(
-                    com.redundantstudios.arcade.R.anim.ad_fade_in,
-                    com.redundantstudios.arcade.R.anim.ad_fade_out
-                )
+                fadeIntoAd()
             }
             override fun onAdDismissedFullScreenContent() {
                 Log.d(TAG, "Rewarded ad dismissed")
                 // ...and cross-dissolve back into the game.
-                activity.overridePendingTransition(
-                    com.redundantstudios.arcade.R.anim.ad_fade_in,
-                    com.redundantstudios.arcade.R.anim.ad_fade_out
-                )
+                fadeIntoAd()
                 loadRewardedAd()
                 onAdClosed()
             }
@@ -348,9 +345,15 @@ class AdMobManager(private val activity: Activity) {
                 onAdUnavailable()
             }
         }
-        ad.show(activity) { reward ->
-            Log.d(TAG, "User earned reward: ${reward.amount} ${reward.type}")
-            onRewardEarned()
+        try {
+            ad.show(activity) { reward ->
+                Log.d(TAG, "User earned reward: ${reward.amount} ${reward.type}")
+                onRewardEarned()
+            }
+        } catch (e: Throwable) {
+            Log.w(TAG, "Rewarded show failed: ${e.message}")
+            loadRewardedAd()
+            onAdUnavailable()
         }
     }
 
@@ -426,6 +429,7 @@ class AdMobManager(private val activity: Activity) {
     }
 
     private fun showInterstitialInternal(onAdClosed: () -> Unit) {
+        if (!activityAlive()) return
         val now = System.currentTimeMillis()
         val timeSinceLast = now - lastInterstitialTime
 
@@ -477,6 +481,7 @@ class AdMobManager(private val activity: Activity) {
             onAdClosed()
             return
         }
+        if (!activityAlive()) return
         // Register the callback BEFORE show(), otherwise early events are missed.
         ad.fullScreenContentCallback = object : FullScreenContentCallback() {
             override fun onAdShowedFullScreenContent() {
@@ -484,17 +489,11 @@ class AdMobManager(private val activity: Activity) {
                    it anywhere later (or on a suppression path) resets the
                    frequency gap for an ad the player never saw. */
                 AdPolicy.onInterstitialShown()
-                activity.overridePendingTransition(
-                    com.redundantstudios.arcade.R.anim.ad_fade_in,
-                    com.redundantstudios.arcade.R.anim.ad_fade_out
-                )
+                fadeIntoAd()
             }
             override fun onAdDismissedFullScreenContent() {
                 Log.d(TAG, "Interstitial ad dismissed")
-                activity.overridePendingTransition(
-                    com.redundantstudios.arcade.R.anim.ad_fade_in,
-                    com.redundantstudios.arcade.R.anim.ad_fade_out
-                )
+                fadeIntoAd()
                 loadInterstitialAd()
                 onAdClosed()
             }
@@ -505,7 +504,37 @@ class AdMobManager(private val activity: Activity) {
                 onAdClosed()
             }
         }
-        ad.show(activity)
+        try {
+            ad.show(activity)
+        } catch (e: Throwable) {
+            // The SDK refuses to present into a window that is going away.
+            Log.w(TAG, "Interstitial show failed: ${e.message}")
+            loadInterstitialAd()
+            onAdClosed()
+        }
+    }
+
+    /**
+     * True while this manager may still present UI on its screen.
+     *
+     * Ad load callbacks arrive asynchronously, often after the player has
+     * already left the game, so "the SDK called us" is not the same as "there
+     * is still a window to put an ad in".
+     */
+    private fun activityAlive(): Boolean =
+        !destroyed && !activity.isFinishing && !activity.isDestroyed
+
+    /** The cross-dissolve into a full-screen ad; best-effort by design. */
+    private fun fadeIntoAd() {
+        if (!activityAlive()) return
+        try {
+            activity.overridePendingTransition(
+                com.redundantstudios.arcade.R.anim.ad_fade_in,
+                com.redundantstudios.arcade.R.anim.ad_fade_out
+            )
+        } catch (e: Throwable) {
+            Log.w(TAG, "ad transition skipped: ${e.message}")
+        }
     }
 
     /**
