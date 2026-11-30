@@ -36,6 +36,7 @@ const MAP = [
   ['root.io_tile_img.jpeg', 'root_io'],
   ['sheep_dog_tile_img.png', 'sheepdog_trials'],
   ['snakes_and_ladders_tile_img.jpeg', 'snakes_and_ladders'],
+  ['stickman_archers_tile_img.jpeg', 'stickman_archers'],
   ['truth_or_dare_tile_img.png', 'truth_or_dare'],
 ];
 
