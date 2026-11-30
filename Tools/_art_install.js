@@ -14,6 +14,7 @@ const MAP = [
   ['8-Ball-Pool_tile_imag', 'pool_8ball'],
   ['balloon_battle_tile_img.png', 'balloon_battle'],
   ['bomb_relay_tile_img.png', 'bomb_relay'],
+  ['cannon_battle_tile_img.jpeg', 'cannon_battle'],
   ['carrom_tile_img.png', 'carroms'],
   ['checkers_tile_img.png', 'checkers'],
   ['chess_tile_img.png', 'chess'],
