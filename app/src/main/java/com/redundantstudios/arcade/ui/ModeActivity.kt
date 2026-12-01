@@ -18,7 +18,7 @@ import com.redundantstudios.arcade.GameActivity
 import com.redundantstudios.arcade.R
 import com.redundantstudios.arcade.audio.ShellAudio
 import com.redundantstudios.arcade.model.GameManifest
-import com.redundantstudios.arcade.util.GameSeenStore
+import com.redundantstudios.arcade.util.NewGameWindow
 import com.redundantstudios.arcade.util.ManifestParser
 
 class ModeActivity : ThemedActivity() {
@@ -51,9 +51,17 @@ class ModeActivity : ThemedActivity() {
          * GameAdapter). Last Balloon is here for that reason; UnderCover is a
          * 3-10 player pass-the-phone deduction game and belongs here too.
          * Reaction Royale is 2-10 players passing one phone, so it belongs here
-         * rather than on a seat-count page.
+         * rather than on a seat-count page. Blind Fire is a 2-10 player local
+         * party game, so it is listed only in All Games and Party Games.
          */
-        val PARTY_GAME_IDS = setOf("truth-or-dare", "last-balloon", "quick-draw", "undercover", "reaction-royale")
+        val PARTY_GAME_IDS = setOf(
+            "truth-or-dare",
+            "last-balloon",
+            "quick-draw",
+            "undercover",
+            "reaction-royale",
+            "blind-fire"
+        )
 
         /**
          * DEPRECATED - superseded by the manifests' own `released:` date.
@@ -284,7 +292,7 @@ class ModeActivity : ThemedActivity() {
             // badge and its pinned position always appear and expire together.
             else -> {
                 val newIds = allGames
-                    .filter { GameSeenStore.isNew(this, it.id) }
+                    .filter { NewGameWindow.isNew(it) }
                     .mapTo(HashSet()) { it.id }
                 orderForPage(filterGames(allGames, playerCount), playerCount, newIds)
             }

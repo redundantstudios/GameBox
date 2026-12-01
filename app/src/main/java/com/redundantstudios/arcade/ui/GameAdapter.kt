@@ -12,7 +12,7 @@ import androidx.recyclerview.widget.RecyclerView
 import com.redundantstudios.arcade.R
 import com.redundantstudios.arcade.audio.ShellAudio
 import com.redundantstudios.arcade.model.GameManifest
-import com.redundantstudios.arcade.util.GameSeenStore
+import com.redundantstudios.arcade.util.NewGameWindow
 
 class GameAdapter(
     initialGames: List<GameManifest>,
@@ -57,13 +57,12 @@ class GameAdapter(
         holder.tileRoot.cardColor = tileColor(game.tileColor)
 
         /* NEW tag.
-           Every game wears it while it is inside its first-seen window - the
-           same [GameSeenStore] clock for the whole catalogue, not a hardcoded
-           cohort list. The 1.3.0 release reset that store (see PREFS), so all
-           bundled games start their window on the first launch of the update
-           and every one of them expires exactly like a normally added game. */
+           Every game wears it for ten days from its own `released:` date, not
+           from when this device first displayed it. That means an update can
+           never re-stamp an old game, and only genuinely new additions carry
+           the badge. See [NewGameWindow]. */
         holder.newBadge.visibility =
-            if (GameSeenStore.isNew(holder.itemView.context, game.id)) {
+            if (NewGameWindow.isNew(game)) {
                 View.VISIBLE
             } else {
                 View.GONE

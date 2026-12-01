@@ -13,6 +13,7 @@ online: false
 multiplayer: local
 tileColor: #1c2540
 version: 1
+released: 2026-11-09
 -->
 <style>
 /* Shell chrome: BACK out of the game, to the arcade grid. */
@@ -30,7 +31,7 @@ box-shadow:0 5px 0 #0D1520,0 8px 18px rgba(0,0,0,.32);cursor:pointer;-webkit-tap
 #studioBack{width:46px;height:46px;background:linear-gradient(145deg,#405873,#26384D)!important;
   border:2.5px solid rgba(255,255,255,.82)!important;color:#FFFFFF!important;border-radius:13px!important;
   box-shadow:0 4px 0 #0D1520,0 7px 16px rgba(0,0,0,.32)!important}
-#studioBack span{display:block;transform:translateY(-2px)}
+#studioBack svg{width:24px;height:24px;fill:none;stroke:#FFFFFF;stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}
 
 #setup{background:radial-gradient(ellipse at 50% 35%,#26384C 0%,#1B2939 58%,#15202D 100%)}
 #topbar .ibtn{width:46px;height:46px}
@@ -153,24 +154,19 @@ box-shadow:0 5px 0 #0D1520,0 8px 18px rgba(0,0,0,.32);cursor:pointer;-webkit-tap
 #profileSetup #chips{scrollbar-width:none!important;-ms-overflow-style:none!important}
 #profileSetup #chips::-webkit-scrollbar{display:none!important;width:0!important;height:0!important}
 
-/* Name editing is opened only by the pencil control. */
-#profileSetup .pen{
-  flex:none;width:28px;height:30px;padding:0;border:0;background:transparent;
-  display:grid;place-items:center;cursor:pointer;
-}
-#profileSetup .pen svg{width:16px;height:16px;stroke:#AAB9C8;stroke-width:2.2}
-#profileSetup .nameEditor{display:flex;align-items:center;gap:5px;width:100%;min-width:0}
+/* Name editing: tapping the player card opens the field inline. There are no
+   extra controls - Enter or tapping away saves, Escape cancels. */
+#profileSetup .prow{cursor:pointer;transition:border-color .12s,background .12s}
+#profileSetup .prow:active{background:#2E445C;border-color:rgba(255,101,117,.55)}
+#profileSetup .player-name{display:flex;align-items:center;min-width:0}
+#profileSetup .player-name b{border-bottom:1px dashed rgba(235,243,252,.38);padding-bottom:1px}
+#profileSetup .nameEditor{display:flex;align-items:center;width:100%;min-width:0}
 #profileSetup .nameInput{
   flex:1;min-width:0;width:100%;height:32px;padding:0 9px;border-radius:8px;
   border:1px solid rgba(220,235,250,.45);outline:none;
   background:#142437;color:#FFFFFF;font:700 13px var(--f);letter-spacing:.06em;
 }
 #profileSetup .nameInput:focus{border-color:#FF6575;box-shadow:0 0 0 2px rgba(255,70,91,.16)}
-#profileSetup .nameSave,#profileSetup .nameCancel{
-  flex:none;width:29px;height:29px;border-radius:7px;border:1px solid rgba(220,235,250,.25);
-  color:#FFFFFF;background:#344960;font:700 16px var(--f);cursor:pointer;
-}
-#profileSetup .nameSave{background:#B92338;border-color:#FF7B88}
 
 
 
@@ -374,7 +370,7 @@ window.CrazyGames=window.CrazyGames||{SDK:{}};
   function mount(){
     if(get()) return;
     var d=document.createElement('div'); d.id='studioBack';
-    d.innerHTML='back';
+    d.innerHTML='<svg viewBox="0 0 24 24"><path d="M15 5 8 12l7 7"/></svg>';
     d.setAttribute('role','button'); d.setAttribute('aria-label','Back to the arcade');
     (document.body||document.documentElement).appendChild(d);
     /* touchend, not click: every one of these games sets touch-action:none on
@@ -681,7 +677,7 @@ button:active{transform:scale(.94)}
 <div id="feed"></div>
 
 <div id="handoff" class="fx">
-  <div id="hRound">ROUND 1 Â· PASS TO</div>
+  <div id="hRound">ROUND 1 · PASS TO</div>
   <div id="hNameWrap"><div id="hName"></div></div>
   <div id="hLine"></div>
   <div id="hQueue"></div>
@@ -717,7 +713,7 @@ button:active{transform:scale(.94)}
     <span style="animation-delay:.05s">B</span><span style="animation-delay:.1s">L</span><span style="animation-delay:.15s">I</span><span style="animation-delay:.2s">N</span><span style="animation-delay:.25s">D</span><span class="lr" style="animation-delay:.32s">F</span><span class="lr" style="animation-delay:.37s">I</span><span class="lr" style="animation-delay:.42s">R</span><span class="lr" style="animation-delay:.47s">E</span>
   </div>
   <div id="sLine"></div>
-  <div id="tagline">PLACE Â· AIM Â· FIRE</div>
+  <div id="tagline">PLACE · AIM · FIRE</div>
   <div id="homeActions">
     <button class="btn pri" id="btnPlay">PLAY</button>
     <button class="btn" id="btnHow">HOW TO PLAY</button>
@@ -725,10 +721,10 @@ button:active{transform:scale(.94)}
 </div>
 
 <div id="profileSetup" class="fx">
-  <button class="ibtn profileBack" id="btnProfileBack" aria-label="Back to home">back</button>
+  <button class="ibtn profileBack" id="btnProfileBack" aria-label="Back to home"><svg viewBox="0 0 24 24"><path d="M15 5 8 12l7 7"/></svg></button>
   <div id="profileHeading">
     <div class="profileTitle">PLAYER <span>SETUP</span></div>
-    <div class="profileSub">LOCAL PARTY Â· UP TO 10 PLAYERS</div>
+    <div class="profileSub">LOCAL PARTY · UP TO 10 PLAYERS</div>
   </div>
   <div id="sBox">
     <div class="slbl">PLAYERS</div>
@@ -739,7 +735,7 @@ button:active{transform:scale(.94)}
       <button class="seg" data-n="8">8</button><button class="seg" data-n="9">9</button>
       <button class="seg" data-n="10">10</button>
     </div>
-    <div class="slbl">NAMES Â· PLAYER TYPE</div>
+    <div class="slbl">TAP A NAME TO EDIT</div>
     <div id="chips"></div>
     <button class="btn pri" id="btnStart">START MATCH</button>
   </div>
@@ -855,7 +851,7 @@ const WALL_DENSITY=.205, MIN_SIZE=5;
 
 const G={state:'intro',players:[],count:2,round:0,size:9,walls:new Set(),
   roundStartAlive:[],deathOrder:[],stats:[],mutual:[],firstBlood:false,
-  hb:false,sweepBorn:-1,splashBorn:0,splashBadge:null,
+  hb:false,sweepBorn:-1,revealed:false,splashBorn:0,splashBadge:null,
   place:{pidx:-1,p:null,pos:null,dir:null,locked:false,wasLocked:false,done:false,commitAt:0,lockAt:0,baseTxt:''}};
 
 let simClock=0,trauma=0,flashA=0;
@@ -1061,7 +1057,7 @@ function startMatch(){
      always display the names entered in Player Setup, never stale defaults. */
   pcount=clamp(Number(CFG.pcount)||2,2,10);
   for(let i=0;i<10;i++){
-    const clean=String(CFG.names[i]||'').trim().replace(/\\s+/g,' ').slice(0,10);
+    const clean=String(CFG.names[i]||'').trim().replace(/\s+/g,' ').slice(0,10);
     CFG.names[i]=clean||('P'+(i+1));
     names[i]=CFG.names[i];
   }
@@ -1081,7 +1077,18 @@ function dotsUpdate(){
     dotsEl.appendChild(d)});
 }
 function shrink(){if(G.size>MIN_SIZE){G.size-=2;return true}return false}
+function capSizeForAlive(){
+  /* Fewer live players means fewer beams, so a board sized for the opening
+     headcount leaves the survivors too little chance of lining anyone up.
+     The board never stays bigger than the opening size for the players still
+     in the match; a no-kill round still takes two more cells off via shrink(). */
+  const alive=G.players.filter(p=>p.alive).length;
+  const cap=BASE[clamp(alive,2,10)]||BASE[2];
+  if(G.size>cap)G.size=cap;
+}
 function roundIntro(badge){
+  capSizeForAlive();
+  G.revealed=false;
   G.round++;
   G.walls=genMap(G.size);mapBorn=simClock;buildWalls();
   beams=[];parts=[];rings=[];muzzles=[];scorchL=[];wallDecals=[];feedEl.innerHTML='';
@@ -1118,7 +1125,7 @@ function updQueue(cur){
     hQueue.appendChild(d)});
 }
 function showHandoff(p){
-  hRound.textContent='ROUND '+G.round+' Â· PASS TO';
+  hRound.textContent='ROUND '+G.round+' · PASS TO';
   hName.textContent=p.name;hName.style.color=p.color;hLine.style.color=p.color;
   updQueue(p);
   go('handoff');S.whoosh();
@@ -1188,15 +1195,12 @@ function commitPlacement(){
 /* ================= flow: reveal ================= */
 function startReveal(){
   go('reveal');
-  const alive=G.players.filter(p=>p.alive);
-  alive.forEach((p,i)=>sched(.14*i,()=>{
-    p.spawnAt=simClock;p.spinAt=simClock;
-    ringAt(p.pos.x+.5,p.pos.y+.5,p.color,1,.4);
-    S.drop(i);hap('drop');
-  }));
-  const dropEnd=.14*alive.length+.45;
-  sched(dropEnd,()=>{G.sweepBorn=simClock});
-  sched(dropEnd+.55,()=>{if(G.state==='reveal')runCount()});
+  /* The countdown is the point of the game: nobody may see where the others
+     aimed until all shots are committed. The board therefore stays under a
+     black cover while 3-2-1 runs, and fire() lifts it in the same frame as
+     the beams, revealing every placement at once. */
+  G.revealed=false;G.sweepBorn=-1;
+  sched(.2,()=>{if(G.state==='reveal')runCount()});
 }
 function runCount(){
   cd={active:true,mode:'num',n:3,beatT:simClock,startT:simClock,fireT:0};
@@ -1205,8 +1209,25 @@ function runCount(){
     ringAt((W/2-ox)/cs,(H/2-oy)/cs,'#FF3B4E',2.6,.45)};
   sched(.55,()=>{if(G.state==='reveal')beat(2)});
   sched(1.10,()=>{if(G.state==='reveal')beat(1)});
-  sched(1.65,()=>{if(G.state==='reveal')fire()});
+  sched(1.65,()=>{if(G.state==='reveal')revealPositions()});
   if(G.roundStartAlive.length===2){G.hb=true;hbLoop()}
+}
+function revealPositions(){
+  /* The countdown was the cover. Now lift it and show everyone exactly where
+     the placements are - then hold a beat before the triggers are pulled. */
+  cd.active=false;
+  G.revealed=true;
+  const alive=G.players.filter(p=>p.alive);
+  alive.forEach((p,i)=>{
+    const at=simClock+i*.06;
+    sched(i*.06,()=>{
+      p.spawnAt=at;p.spinAt=at;
+      ringAt(p.pos.x+.5,p.pos.y+.5,p.color,1,.4);
+      S.drop(i);hap('drop');
+    });
+  });
+  /* Long enough to read the stand-off, short enough to keep the tension. */
+  sched(.9+alive.length*.06,()=>{if(G.state==='reveal')fire()});
 }
 function hbLoop(){
   if(!G.hb)return;
@@ -1214,7 +1235,7 @@ function hbLoop(){
   sched(1.15,hbLoop);
 }
 function fire(){
-  cd.mode='fire';cd.fireT=simClock;
+  cd.active=true;cd.mode='fire';cd.startT=simClock;cd.fireT=simClock;
   S.fire();hap('fire');shake(.45);flashA=.16;
   const alive=G.players.filter(p=>p.alive);
   const shots=alive.map(p=>{const r=castBeam(p,alive);return{p,...r}});
@@ -1337,7 +1358,7 @@ function showWinner(w){
     const nm=document.createElement('span');nm.textContent=p.name;nm.style.color=i===0?p.color:'var(--tx)';
     r.append(rk,d,nm);
     const kl=G.stats[p.i].kills;
-    if(kl>0){const kk=document.createElement('span');kk.className='kk';kk.textContent='Ã—'+kl;r.appendChild(kk)}
+    if(kl>0){const kk=document.createElement('span');kk.className='kk';kk.textContent='×'+kl;r.appendChild(kk)}
     ranksEl.appendChild(r);
   });
   /* awards */
@@ -1347,8 +1368,8 @@ function showWinner(w){
   if(fb)aw.push({l:'FIRST BLOOD',n:fb.name,c:fb.color});
   let top=null;
   G.players.forEach(p=>{const s=G.stats[p.i];if(s.kills>0&&(!top||s.kills>G.stats[top.i].kills))top=p});
-  if(top)aw.push({l:'MOST LETHAL Â· Ã—'+G.stats[top.i].kills,n:top.name,c:top.color});
-  if(G.mutual.length){const m=G.mutual[G.mutual.length-1];aw.push({l:'SHARED FATE',n:m.a.name+' Ã— '+m.b.name,c:null})}
+  if(top)aw.push({l:'MOST LETHAL · ×'+G.stats[top.i].kills,n:top.name,c:top.color});
+  if(G.mutual.length){const m=G.mutual[G.mutual.length-1];aw.push({l:'SHARED FATE',n:m.a.name+' × '+m.b.name,c:null})}
   aw.forEach(a=>{
     const el=document.createElement('span');el.className='aw';
     if(a.c){const i=document.createElement('i');i.style.background=a.c;el.appendChild(i)}
@@ -1372,37 +1393,41 @@ function renderChips(){
     const tk=document.createElement('span');tk.className='tk';tk.innerHTML=tokenSVG(PCOLS[i]);
     const nameWrap=document.createElement('div');nameWrap.className='player-name';
     const b=document.createElement('b');b.textContent=names[i];
-    const pen=document.createElement('button');pen.type='button';pen.className='pen';
-    pen.setAttribute('aria-label','Edit '+names[i]+' name');
-    pen.innerHTML='<svg viewBox="0 0 24 24"><path d="M4 20l1-4L16.5 4.5a2.1 2.1 0 0 1 3 3L8 19z"/></svg>';
     nameWrap.append(b);
-    pen.addEventListener('click',()=>{
+    const startEdit=()=>{
       if(nameWrap.querySelector('.nameEditor'))return;
+      const label=nameWrap.querySelector('b');if(!label)return;
       const editor=document.createElement('div');editor.className='nameEditor';
       const inp=document.createElement('input');inp.className='nameInput';
       inp.type='text';inp.maxLength=10;inp.autocomplete='off';inp.value=names[i];
       inp.setAttribute('aria-label','Enter name for player '+(i+1));
-      const save=document.createElement('button');save.type='button';save.className='nameSave';save.textContent='âœ“';
-      const cancel=document.createElement('button');cancel.type='button';cancel.className='nameCancel';cancel.textContent='Ã—';
+      let done=false;
       const finish=(apply)=>{
+        if(done)return;done=true;
         if(apply){
-          const entered=inp.value.trim().replace(/\\s+/g,' ').slice(0,10);
+          const entered=inp.value.trim().replace(/\s+/g,' ').slice(0,10);
           CFG.names[i]=entered||('P'+(i+1));
           names[i]=CFG.names[i];
         }
-        saveCFG();renderChips();
+        const next=document.createElement('b');next.textContent=names[i];
+        if(editor.parentNode)editor.parentNode.replaceChild(next,editor);
+        saveCFG();
       };
-      save.addEventListener('click',()=>finish(true));
-      cancel.addEventListener('click',()=>finish(false));
       inp.addEventListener('keydown',e=>{
         if(e.key==='Enter'){e.preventDefault();finish(true)}
         if(e.key==='Escape'){e.preventDefault();finish(false)}
       });
-      nameWrap.replaceChild(editor,b);
-      editor.append(inp,save,cancel);pen.style.display='none';
+      inp.addEventListener('blur',()=>finish(true));
+      nameWrap.replaceChild(editor,label);
+      editor.append(inp);
       inp.focus();inp.select();
+    };
+    /* The whole card is the edit target: no pencil, no save/cancel controls. */
+    r.addEventListener('click',e=>{
+      if(e.target.closest('.nameEditor'))return;
+      audio();startEdit();
     });
-    r.append(tk,nameWrap,pen);chipsEl.appendChild(r);
+    r.append(tk,nameWrap);chipsEl.appendChild(r);
   }
 }
 document.querySelectorAll('#seg .seg').forEach(s=>{
@@ -1431,7 +1456,7 @@ function openHelp(){
   const w=document.createElement('div');w.className='hlist';
   [['01','TAP A TILE, THEN DRAG TO AIM. ONE GESTURE.'],
    ['02','ALL LASERS FIRE AT ONCE. WALLS AND PLAYERS BLOCK.'],
-   ['03','A ROUND WITH NO KILLS SHRINKS THE ARENA.'],
+   ['03','THE ARENA SHRINKS AS PLAYERS FALL - AND AFTER A ROUND WITH NO KILLS.'],
    ['04','LAST ONE STANDING WINS.']]
   .forEach(([n,t])=>{const d=document.createElement('div');
     const b=document.createElement('b');b.textContent=n;
@@ -1752,7 +1777,7 @@ function drawTokens(){
         ctx.beginPath();ctx.arc(cx,cy,cs*.58,-Math.PI/2,-Math.PI/2+TAU*t);ctx.stroke();
       }else if(!P.locked)drawAimHints(P);
     }
-  }else if(G.state==='reveal'||G.state==='winner'||G.state==='splash'){
+  }else if((G.state==='reveal'&&G.revealed)||G.state==='winner'||G.state==='splash'){
     for(const p of G.players){
       if(!p.alive||p.pos===null)continue;
       drawToken(p,p.pos.x+.5,p.pos.y+.5,'reveal');
@@ -1886,9 +1911,12 @@ let cd={active:false,mode:'num',n:3,beatT:0,startT:0,fireT:0};
 function drawCountdown(){
   if(!cd.active)return;
   const dimIn=Math.min(1,(simClock-cd.startT)/.22);
-  ctx.fillStyle=`rgba(5,7,10,${.34*dimIn})`;ctx.fillRect(0,0,W,H);
+  /* Numbers run over a near-black screen so no placement leaks. FIRE drops
+     the cover to a light vignette in the same frame the beams appear. */
+  const cover=cd.mode==='num'?.985:.34;
+  ctx.fillStyle=`rgba(5,7,10,${cover*dimIn})`;ctx.fillRect(0,0,W,H);
   const vg=ctx.createRadialGradient(W/2,H/2,Math.min(W,H)*.22,W/2,H/2,Math.max(W,H)*.72);
-  vg.addColorStop(0,'rgba(0,0,0,0)');vg.addColorStop(1,`rgba(0,0,0,${.55*dimIn})`);
+  vg.addColorStop(0,'rgba(0,0,0,0)');vg.addColorStop(1,`rgba(0,0,0,${(cd.mode==='num'?.85:.55)*dimIn})`);
   ctx.fillStyle=vg;ctx.fillRect(0,0,W,H);
   const N=Math.min(W,H)*.27,cx=W/2,cy=H/2;
   if(cd.mode==='num'){

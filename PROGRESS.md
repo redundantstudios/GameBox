@@ -1,5 +1,26 @@
 # Project Progress
 
+## Release 1.5.0 - new games, a 10-day NEW window, Blind Fire fixes - 2026-12-01
+
+`versionCode 7`, `versionName "1.5.0"` - a strict increment from every published build.
+
+- **NEW badge is now driven by the manifest `released:` date.** The old per-device
+  first-seen store was bumped to `game_seen_v4`, which re-stamped the entire catalogue
+  on the first launch after the update, so every game wore NEW again. `NewGameWindow`
+  (replacing `GameSeenStore`) counts ten calendar days from the game's own release date,
+  needs no storage, and cannot be reset by an install. Only Blob Escape, Cannon Battle
+  and Stickman Archers are inside that window.
+- **Blind Fire setup page.** Fixed the double-encoded `Â·` / `âœ“` / `Ã—` text, removed
+  the pencil and save/cancel controls, and made the whole player card a tap target for
+  inline name editing (Enter or tap-away saves, Escape cancels).
+- **Blind Fire arena.** The board now caps at the opening size for the players still
+  alive, so eliminations shrink it; a no-kill round still takes two more cells off.
+- **Blind Fire reveal order.** The 3-2-1 countdown now runs under a black cover. After
+  it, the real placements drop in and hold for a beat, then the beams fire.
+- **Blind Fire BACK buttons** use the chevron icon instead of the word "back".
+- **Bundle:** `BUNDLE.bat` wrote `app-release.aab` (20,392,239 bytes), signed with
+  `release-key.jks` (alias `redstudios`).
+
 ## Magnet Pull - director pass: the banner, the rebuild, the blur, the dead buttons - 2026-10-22
 
 Badri's PR merged, then five fixes on top of it. The game is LOCKED; any further request
@@ -811,6 +832,26 @@ Play upload is a strict increment and existing installs are offered the update.
   forgotten id. `GameSeenStore` moved to `game_seen_v4`, which re-stamps the
   whole catalogue from the first launch of this update; ten days later every
   one of those tags retires together, exactly like a normally added game.
+- **Where the upload comes from:** `BUNDLE.bat` writes
+  `app/build/outputs/bundle/release/app-release.aab` and copies it to
+  `app-release.aab` in the project root.
+
+## Release 1.4.0 - Blind Fire becomes a Party game - 2026-11-09
+
+`versionCode 5`, `versionName "1.4.0"` - a strict increment from 1.3.0's
+code 4, so Play accepts the upload and existing installs are offered it.
+
+- **Blind Fire is a Party game.** It is added to `PARTY_GAME_IDS`, which is
+  the one switch that does both halves of the rule: the game appears in All
+  Games and on the Party Games page - and nowhere else. It no longer
+  conjures 2, 3, 4 and 5 PLAYER tiles, because party games are pass-the-phone
+  rather than a seat count.
+- **It sorts as the newest Party addition.** Its manifest now carries
+  `released: 2026-11-09`, so the Party page lists it first instead of
+  sinking it below every dated game.
+- **Also in this release:** the Egg Rush 2-player dash-button fix pulled from
+  `origin/main`, plus the Blind Fire back-button and ad-resume fixes already
+  on `main`.
 - **Where the upload comes from:** `BUNDLE.bat` writes
   `app/build/outputs/bundle/release/app-release.aab` and copies it to
   `app-release.aab` in the project root.
