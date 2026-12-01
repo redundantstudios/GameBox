@@ -14,6 +14,7 @@ const MAP = [
   ['8-Ball-Pool_tile_imag', 'pool_8ball'],
   ['balloon_battle_tile_img.png', 'balloon_battle'],
   ['bomb_relay_tile_img.png', 'bomb_relay'],
+  ['cannon_battle_tile_img.jpeg', 'cannon_battle'],
   ['carrom_tile_img.png', 'carroms'],
   ['checkers_tile_img.png', 'checkers'],
   ['chess_tile_img.png', 'chess'],
@@ -36,6 +37,7 @@ const MAP = [
   ['root.io_tile_img.jpeg', 'root_io'],
   ['sheep_dog_tile_img.png', 'sheepdog_trials'],
   ['snakes_and_ladders_tile_img.jpeg', 'snakes_and_ladders'],
+  ['stickman_archers_tile_img.jpeg', 'stickman_archers'],
   ['truth_or_dare_tile_img.png', 'truth_or_dare'],
 ];
 

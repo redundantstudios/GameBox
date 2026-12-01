@@ -37,6 +37,10 @@ function manifest(g) {
     'online: false',
     'tileColor: ' + g.color,
     'version: ' + (g.version || 1),
+    /* Optional `released: YYYY-MM-DD` line. The launcher sorts newest-first
+       from this manifest line, so a game added without it sinks to the bottom
+       of every page. Only emitted when the entry carries a date. */
+    ...(g.released ? ['released: ' + g.released] : []),
     '-->'
   ].join('\n');
 }
