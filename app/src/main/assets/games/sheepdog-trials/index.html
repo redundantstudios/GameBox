@@ -3511,14 +3511,29 @@ function layoutTouch() {
     if (left) je.style.left = EDGE + 'px'; else je.style.right = EDGE + 'px';
     if (top) je.style.top = EDGE + 'px'; else je.style.bottom = EDGE + 'px';
 
-    /* BARK sits HORIZONTALLY BESIDE its own joystick on the same row - to the
-       right of the stick for a left-hand player, to the left for a right-hand
-       one, and centred against it vertically. It was previously stacked above
-       and below, which put it either directly on top of the joystick or in a
-       vertical line down the side of the screen. This keeps each player's two
-       controls together as one horizontal pair. */
-    if (left) be.style.left = (EDGE + WJ + GAP) + 'px'; else be.style.right = (EDGE + WJ + GAP) + 'px';
-    if (top) be.style.top = (EDGE + (WJ - WB) / 2) + 'px'; else be.style.bottom = (EDGE + (WJ - WB) / 2) + 'px';
+    /* BARK placement.
+       TWO PLAYERS - SAME LAYOUT AS EGG RUSH: the joysticks already sit
+       P1 bottom-left / P2 top-right, so each player's BARK goes to the
+       OPPOSITE corner on the diagonal - P1 top-left, P2 bottom-right. The
+       stick and the button then never share a thumb zone.
+
+       3-4 players keep the established arrangement: BARK sits HORIZONTALLY
+       BESIDE its own joystick on the same row - to the right of the stick for
+       a left-hand player, to the left for a right-hand one, and centred against
+       it vertically. That keeps each player's two controls together without
+       reaching into another player's corner. */
+    if (dogs.length === 2) {
+      if (i === 0) {
+        be.style.left = EDGE + 'px';
+        be.style.top = EDGE + 'px';
+      } else {
+        be.style.right = EDGE + 'px';
+        be.style.bottom = EDGE + 'px';
+      }
+    } else {
+      if (left) be.style.left = (EDGE + WJ + GAP) + 'px'; else be.style.right = (EDGE + WJ + GAP) + 'px';
+      if (top) be.style.top = (EDGE + (WJ - WB) / 2) + 'px'; else be.style.bottom = (EDGE + (WJ - WB) / 2) + 'px';
+    }
   });
 }
 // ---------- buttons ----------

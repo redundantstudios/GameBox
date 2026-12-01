@@ -3,6 +3,7 @@ package com.redundantstudios.arcade
 import android.content.Intent
 import android.os.Build
 import android.os.Bundle
+import android.util.Log
 import android.view.View
 import android.widget.ImageButton
 import android.widget.TextView
@@ -27,14 +28,25 @@ import com.redundantstudios.arcade.ui.ThemedActivity
 import com.redundantstudios.arcade.updates.UpdateCoordinator
 import com.redundantstudios.arcade.util.ManifestParser
 import com.redundantstudios.arcade.util.SettingsManager
+import java.util.concurrent.Executors
 
 class MainActivity : ThemedActivity() {
 
     /** The N-player grid stops here. See deriveModes. */
     private val MAX_N_PLAYER_TILE = 5
 
-    private lateinit var allGames: List<GameManifest>
+    private var allGames: List<GameManifest> = emptyList()
     private var updateCoordinator: UpdateCoordinator? = null
+
+    /**
+     * Scans the catalogue off the UI thread. Reading 31 game files on the main
+     * thread - in onCreate AND on every onResume - was this app's biggest ANR
+     * risk. One background thread is enough: scans are serialised and the
+     * parser caches its result.
+     */
+    private val scanExecutor = Executors.newSingleThreadExecutor()
+    private var scanInFlight = false
+    private var gamesLoaded = false
 
 
     /** Route pulled from a notification tap; consumed exactly once. */
@@ -78,15 +90,24 @@ class MainActivity : ThemedActivity() {
         findViewById<View>(R.id.ideaCard).setOnClickListener {
             ShellAudio.tap(this)
             val to = getString(R.string.idea_mail_to)
-            startActivity(
-                Intent.createChooser(
-                    Intent(Intent.ACTION_SENDTO).apply {
-                        data = android.net.Uri.parse("mailto:$to")
-                        putExtra(Intent.EXTRA_SUBJECT, getString(R.string.idea_mail_subject))
-                    },
-                    getString(R.string.idea_card_title)
+            val draft = Intent(Intent.ACTION_SENDTO).apply {
+                data = android.net.Uri.parse("mailto:$to")
+                putExtra(Intent.EXTRA_SUBJECT, getString(R.string.idea_mail_subject))
+            }
+            /* A device with no mail client at all has nothing to resolve
+               `mailto:` to, and startActivity then throws
+               ActivityNotFoundException - which is a crash on the Home screen.
+               Say so instead. */
+            try {
+                startActivity(
+                    Intent.createChooser(draft, getString(R.string.idea_card_title))
                 )
-            )
+            } catch (e: android.content.ActivityNotFoundException) {
+                Log.w("MainActivity", "No app handles mailto: ${e.message}")
+                android.widget.Toast
+                    .makeText(this, getString(R.string.idea_no_mail_app), android.widget.Toast.LENGTH_LONG)
+                    .show()
+            }
         }
 
         val modeRecyclerView = findViewById<RecyclerView>(R.id.modeRecyclerView)
@@ -94,14 +115,15 @@ class MainActivity : ThemedActivity() {
     // Two columns on a phone, more once there is room for them.
     ResponsiveGrid.apply(modeRecyclerView)
 
-        allGames = ManifestParser.scanGames(this)
-
         // Home is where a new app session begins, so the ad governor starts a
         // fresh session here. This FIRST visit is also recorded as session #1,
         // which is what suppresses interstitials for a brand-new user entirely.
         com.redundantstudios.arcade.ads.AdPolicy.onShellHomeShown(this)
 
-        modeRecyclerView.adapter = ModeAdapter(deriveModes(allGames) + partyTile(partyGameCount(allGames))) { mode ->
+        // Start with an empty adapter and fill it when the background scan
+        // lands (see refreshGames). Blocking here to read every game file was
+        // the cold-start ANR.
+        modeRecyclerView.adapter = ModeAdapter(emptyList()) { mode ->
             if (mode.playerCount == GameMode.PARTY_TILE) {
                 // Party category lives on the same games list, just filtered.
                 ShellTransition.open(this)
@@ -115,6 +137,7 @@ class MainActivity : ThemedActivity() {
             }
         }
         bindHome()
+        refreshGames()
 
         // Update conversation, once the home screen exists: notice a
         // completed upgrade, then offer a new one. Doing it here rather than
@@ -129,21 +152,17 @@ class MainActivity : ThemedActivity() {
 
     override fun onResume() {
         super.onResume()
-        // Re-scan in case games were added/removed while paused (e.g., dev swaps)
-        if (this::allGames.isInitialized) {
-            allGames = ManifestParser.scanGames(this)
-            bindHome()
-        }
+        // Re-scan in the background; the grid updates when it lands. This used
+        // to read every game file on the main thread on every resume, so
+        // returning from a game could stall the UI.
+        refreshGames()
 
         // Notification bookkeeping: opening the shell today silences today's
         // reminder, and a freshly installed game can announce itself once.
         SettingsManager.markOpenedToday()
-        checkForNewGames()
-
-        // A notification tap routes here (both cold start and onNewIntent).
-        pendingRoute?.let { route ->
-            pendingRoute = null
-            handleRoute(route)
+        if (gamesLoaded) {
+            checkForNewGames()
+            maybeHandlePendingRoute()
         }
 
         maybeAskNotificationPermission()
@@ -157,6 +176,57 @@ class MainActivity : ThemedActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         pendingRoute = intent.getStringExtra(EXTRA_NOTIF_ROUTE)
+        maybeHandlePendingRoute()
+    }
+
+    override fun onDestroy() {
+        scanExecutor.shutdownNow()
+        super.onDestroy()
+    }
+
+    /**
+     * Reads the game catalogue on a background thread and rebinds Home when it
+     * is done. Safe to call repeatedly: only one scan runs at a time.
+     *
+     * Everything that needs the catalogue - the mode grid, the new-game check,
+     * and a notification route that targets a game - waits for this callback
+     * instead of assuming the list is already populated.
+     */
+    private fun refreshGames() {
+        if (scanInFlight) return
+        scanInFlight = true
+        val appContext = applicationContext
+        try {
+            scanExecutor.execute {
+                val games = try {
+                    ManifestParser.scanGames(appContext)
+                } catch (t: Throwable) {
+                    Log.e("MainActivity", "game scan failed", t)
+                    emptyList()
+                }
+                runOnUiThread {
+                    scanInFlight = false
+                    if (isFinishing || isDestroyed) return@runOnUiThread
+                    allGames = games
+                    gamesLoaded = true
+                    bindHome()
+                    checkForNewGames()
+                    maybeHandlePendingRoute()
+                }
+            }
+        } catch (e: Throwable) {
+            // The executor can be shut down if the activity is going away.
+            scanInFlight = false
+            Log.w("MainActivity", "game scan not started: ${e.message}")
+        }
+    }
+
+    /** Handles a notification route once the catalogue is available. */
+    private fun maybeHandlePendingRoute() {
+        val route = pendingRoute ?: return
+        if (!gamesLoaded) return
+        pendingRoute = null
+        handleRoute(route)
     }
 
     /** Deep links from notifications: `game:<id>`, `all_games`, or `home`. */
@@ -257,8 +327,9 @@ class MainActivity : ThemedActivity() {
         findViewById<TextView>(R.id.allGamesSubtitle).text =
             getString(R.string.all_games_count, allGames.size)
 
+        // Do not flash "no games" while the first background scan is running.
         findViewById<View>(R.id.emptyState).visibility =
-            if (modes.isEmpty()) View.VISIBLE else View.GONE
+            if (gamesLoaded && modes.isEmpty()) View.VISIBLE else View.GONE
     }
 
     /** How many games are actually in the Party category right now. */

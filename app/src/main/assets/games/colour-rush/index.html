@@ -2130,7 +2130,14 @@ function render(){
    so that game is unchanged - and then takes the top corners for the third
    and fourth. */
 var STICK_CORNERS=['bl','br','tl','tr'];
-function stickCorner(h){return STICK_CORNERS[Math.min(h,STICK_CORNERS.length-1)];}
+/* TWO PLAYERS get the same placement as Egg Rush: P1 BOTTOM-LEFT, P2 TOP-RIGHT.
+   Colour Rush has no dash/BARK button, so the stick is the whole control; the
+   corners still need to be diagonally opposite so the two thumbs never share an
+   edge. 3- and 4-player games keep their one-corner-per-human order below. */
+function stickCorner(h,count){
+ if(count===2){return h===0?'bl':'tr';}
+ return STICK_CORNERS[Math.min(h,STICK_CORNERS.length-1)];
+}
 function buildSticks(){
  mctlEl.innerHTML='';
  if(!touchSeen){return;}
@@ -2140,7 +2147,7 @@ function buildSticks(){
  for(var h=0;h<hs.length;h++){
   (function(p){
    var el=document.createElement('div');
-   el.className='stick '+stickCorner(h);
+   el.className='stick '+stickCorner(h,hs.length);
    el.innerHTML='<div class="stick-base"><div class="stick-knob"></div></div>';
    var base=el.querySelector('.stick-base'),knob=el.querySelector('.stick-knob');
    base.style.borderColor=p.col;

@@ -59,6 +59,13 @@ class GameActivity : AppCompatActivity() {
     /** True once the game surface has really been handed back. */
     private var surfaceReleased = false
 
+    /**
+     * True once the WebView's renderer has died and the view itself has been
+     * destroyed. A destroyed WebView throws if anything touches it, so every
+     * lifecycle callback checks this before calling into [webView].
+     */
+    private var webViewDead = false
+
     /** True once the page has finished loading - the canvas may be shown. */
     private var pageReady = false
 
@@ -71,40 +78,11 @@ class GameActivity : AppCompatActivity() {
     /** True once the game canvas has been revealed to the player. */
     private var canvasShown = false
 
-    /** True once the WebView's renderer process has died and been replaced. */
-    private var rendererDied = false
-
-    /** The URL this screen loaded, kept so a dead renderer can be replaced. */
+    /** The URL this screen loaded. */
         private var gameUrl: String? = null
 
-    /**
-     * Puts the same game back on screen after its renderer was killed.
-     *
-     * The new page boots from scratch, so the readiness flags have to be reset
-     * too - otherwise the shell still believes the old page painted, reveals the
-     * canvas early, and the player watches an empty surface while the new one
-     * loads.
-     */
-    private fun reloadGame() {
-        val url = gameUrl ?: return
-        if (closing) return
-        Log.d(TAG_TIME, "reloading game after renderer loss")
-        pageReady = false
-        paintSeen = false
-        canvasShown = false
-        revealScheduled = false
-        rendererDied = false
-        try {
-            webView.postDelayed({
-                if (closing || rendererDied) return@postDelayed
-                webView.loadUrl(url)
-                // The safety net still applies to the replacement page.
-                gameRoot.postDelayed({ revealCanvas(force = true) }, REVEAL_FALLBACK_MS)
-            }, 220)
-        } catch (e: Throwable) {
-            Log.w(TAG_TIME, "reload failed: ${e.message}")
-        }
-    }
+    /** The four shell page scripts, read from assets once per game screen. */
+    private var shellScriptsCache: List<String>? = null
 
     /**
      * The colour that takes over as the canvas backdrop once the game's page has
@@ -210,10 +188,15 @@ class GameActivity : AppCompatActivity() {
             if (am.isLowRamDevice) return true
             if (am.memoryClass in 1..127) return true
         }
-        val soc = try {
-            val p = Runtime.getRuntime().exec(arrayOf("getprop", "ro.soc.model"))
-            p.inputStream.bufferedReader().readText().trim()
-        } catch (e: Throwable) { "" }
+        /* Build.SOC_MODEL is the same value the old `getprop ro.soc.model`
+           shell call read, but it is a field read. Spawning a process and
+           reading its stream on the UI thread during game launch was an ANR
+           risk for no benefit. */
+        val soc = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            Build.SOC_MODEL
+        } else {
+            Build.HARDWARE
+        }
         if (soc.isNotBlank()) {
             val s = soc.lowercase()
             if (s.startsWith("sm42") || s.startsWith("sd46")) return true
@@ -404,7 +387,9 @@ class GameActivity : AppCompatActivity() {
         com.redundantstudios.arcade.util.SettingsManager.init(this)
         com.redundantstudios.arcade.util.SettingsManager.applyTheme()
 
-        WebView.setWebContentsDebuggingEnabled(true)
+        // Debug builds only. Leaving this on in release lets anyone with USB
+        // debugging inspect the game WebView and the NativeBridge surface.
+        WebView.setWebContentsDebuggingEnabled(BuildConfig.DEBUG)
 
         adMobManager = AdMobManager(this)
         adMobManager.loadRewardedAd()
@@ -417,7 +402,16 @@ class GameActivity : AppCompatActivity() {
 
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
 
-        val gameId = intent.getStringExtra("game_id") ?: return
+        /* An exported activity can be started by anyone - adb, a notification
+           misroute, another app - with no game_id. Returning here used to leave
+           the lateinit WebView uninitialised, and the very next onResume()
+           crashed on it. Close cleanly instead. */
+        val gameId = intent.getStringExtra("game_id")
+        if (gameId.isNullOrBlank()) {
+            Log.w(TAG_TIME, "launched without game_id; closing")
+            finish()
+            return
+        }
 
         // Counts toward the one-shot notification permission moment on Home.
         SettingsManager.gamesLaunched += 1
@@ -704,20 +698,22 @@ val bannerEdge = currentGame?.bannerEdge
                  * system reclaimed it under memory pressure - and the player
                  * did nothing wrong.
                  *
-                 * So the renderer is treated as recoverable: the WebView is
-                 * detached from the corpse, and the same URL is loaded again.
-                 * A game is stateless at this point (nothing is carried across
-                 * a close, because a close destroys the page), so reloading
-                 * loses nothing the player can see.
+                 * So the renderer is treated as recoverable: the dead WebView
+                 * is detached and destroyed, and the whole screen is rebuilt
+                 * with a fresh one. A destroyed WebView can never load again -
+                 * the old code called loadUrl() on the corpse, which turned a
+                 * recoverable renderer loss into a crash. A game is stateless
+                 * at this point, so rebuilding loses nothing the player sees.
                  */
                 override fun onRenderProcessGone(
                     view: WebView?,
                     detail: android.webkit.RenderProcessGoneDetail?
                 ): Boolean {
                     Log.e(TAG_TIME, "renderer gone: crashed=${detail?.didCrash()} prio=${detail?.rendererPriorityAtExit()}")
-                    rendererDied = true
                     // Never call into this WebView again - the object it wraps
                     // no longer exists, and touching it throws.
+                    webViewDead = true
+                    // releaseSurface() must not touch the corpse either.
                     surfaceReleased = true
                     try {
                         (view?.parent as? android.view.ViewGroup)?.removeView(view)
@@ -725,7 +721,17 @@ val bannerEdge = currentGame?.bannerEdge
                     } catch (e: Throwable) {
                         Log.w(TAG_TIME, "renderer cleanup failed: ${e.message}")
                     }
-                    reloadGame()
+                    try {
+                        adMobManager.destroy()
+                    } catch (e: Throwable) {
+                        Log.w(TAG_TIME, "ad teardown after renderer loss failed: ${e.message}")
+                    }
+                    /* Rebuild the screen. The activity's intent still carries
+                       game_id, so onCreate builds a new WebView and reloads the
+                       same game - the only safe way to recover a dead renderer. */
+                    window.decorView.post {
+                        if (!closing && !isFinishing && !isDestroyed) recreate()
+                    }
                     return true
                 }
             }
@@ -881,9 +887,11 @@ val bannerEdge = currentGame?.bannerEdge
             runOnUiThread { exitGame() }
         }
         NativeBridgeContext.callback = { jsFuncName, result ->
-            runOnUiThread {
-                webView.evaluateJavascript("if(window.$jsFuncName) { window.$jsFuncName('$result'); }", null)
-            }
+            /* Ads are dismissed asynchronously and often AFTER the player has
+               already left the game. Calling evaluateJavascript on a destroyed
+               WebView throws on the UI thread, which is a crash with no user
+               action behind it. */
+            runJsInPage("if(window.$jsFuncName) { window.$jsFuncName('$result'); }")
         }
         /* The policy decision has ALREADY been made in NativeBridge, which is
            the single funnel every ad in the app passes through - including the
@@ -891,8 +899,19 @@ val bannerEdge = currentGame?.bannerEdge
            handlers only have to load and show what was approved. */
         NativeBridgeContext.adHandler = { callback, placement, kind ->
             runAdOrExplainOffline(callback) {
+                /* AdMob reports "reward earned" while its full-screen ad is STILL
+                   ON SCREEN - the player has another beat before they tap X. We
+                   used to forward "granted" right then, so the game resumed its
+                   run BEHIND the ad: the player saw the game running before the
+                   ad had closed, and a long ad could outlive the game's own
+                   watchdog. Record the earn here, but tell the game only once
+                   the ad is actually dismissed - the X tap is the real "ad is
+                   over" signal. Nothing is lost: a dismissal without an earlier
+                   earn still reports "closed". */
+                var rewardEarned = false
                 adMobManager.showRewardedAd(
                     onRewardEarned = {
+                        rewardEarned = true
                         AdPolicy.onRewardedEarned(
                             when {
                                 kind.equals("revive", true) -> AdPolicy.RewardKind.REVIVE
@@ -900,10 +919,12 @@ val bannerEdge = currentGame?.bannerEdge
                                 else -> AdPolicy.RewardKind.NORMAL
                             }
                         )
-                        NativeBridgeContext.callback?.invoke(callback, "granted")
                     },
                     onAdClosed = {
-                        NativeBridgeContext.callback?.invoke(callback, "closed")
+                        NativeBridgeContext.callback?.invoke(
+                            callback,
+                            if (rewardEarned) "granted" else "closed"
+                        )
                     },
                     onAdUnavailable = {
                         // No ad to show (still loading, failed, or offline): the game
@@ -920,7 +941,13 @@ val bannerEdge = currentGame?.bannerEdge
             runAdOrExplainOffline(callback, explain = false) {
                 adMobManager.showInterstitialAd(
                     onAdClosed = {
-                        AdPolicy.onInterstitialShown()
+                        /* NOTE: the interstitial gap is recorded inside
+                           AdMobManager only when the ad's full-screen content
+                           actually appears. This callback ALSO runs on the
+                           same-tap guard and on a queued request that times
+                           out, and recording a "shown" there reset the 180s
+                           gap without an ad ever being seen - which is why a
+                           ready interstitial repeatedly failed to appear. */
                         NativeBridgeContext.callback?.invoke(callback, "closed")
                     }
                 )
@@ -938,15 +965,19 @@ val bannerEdge = currentGame?.bannerEdge
            itself, and being left on the colour the game started with put a
            brown strip over a green game. */
         NativeBridgeContext.pageBgHandler = { hex ->
-            val colour = try {
-                android.graphics.Color.parseColor(hex.trim())
-            } catch (e: IllegalArgumentException) {
-                Log.w(TAG_TIME, "page background not a colour: $hex")
-                null
-            }
-            if (colour != null) {
-                adMobManager.setBannerBackdrop(colour)
-                Log.d(TAG_TIME, "page background now $hex")
+            // A game can report a colour while its screen is already going
+            // away, when the ad manager no longer exists.
+            if (!webViewDead && !isFinishing && !isDestroyed && ::adMobManager.isInitialized) {
+                val colour = try {
+                    android.graphics.Color.parseColor(hex.trim())
+                } catch (e: IllegalArgumentException) {
+                    Log.w(TAG_TIME, "page background not a colour: $hex")
+                    null
+                }
+                if (colour != null) {
+                    adMobManager.setBannerBackdrop(colour)
+                    Log.d(TAG_TIME, "page background now $hex")
+                }
             }
         }
 
@@ -955,6 +986,10 @@ val bannerEdge = currentGame?.bannerEdge
            game that never opted in cannot bring a strip up on its own. */
         NativeBridgeContext.bannerHandler = { show ->
             runOnUiThread {
+                // A game can ask for the strip while the screen is already
+                // going away; the ad manager and slot are gone by then.
+                if (webViewDead || isFinishing || isDestroyed) return@runOnUiThread
+                if (!::adMobManager.isInitialized) return@runOnUiThread
                 val slot = bannerPlaceholder ?: return@runOnUiThread
                 adMobManager.setBannerBackdrop(bannerBackdrop())
                 if (show) {
@@ -1152,13 +1187,8 @@ val bannerEdge = currentGame?.bannerEdge
      */
     private fun shellScriptBlock(): String {
         val sb = StringBuilder()
-        for (name in listOf("dpr.js", "fullscreen.js", "canvaswatch.js", "audiotracker.js")) {
-            val js = try {
-                assets.open("shell/$name").use { it.readBytes().toString(Charsets.UTF_8) }
-            } catch (e: Throwable) {
-                Log.w(TAG_TIME, "shell script missing: $name")
-                continue
-            }
+        for (js in shellScriptSources()) {
+            if (js.isEmpty()) continue
             // A script tag cannot contain the sequence that closes one.
             val safe = js.replace("</script", "<" + "/script")
             sb.append("<script>\n").append(safe).append("\n</script>\n")
@@ -1168,9 +1198,14 @@ val bannerEdge = currentGame?.bannerEdge
 
     /**
      * The shell's page scripts, as raw JavaScript, for the fallback path.
+     *
+     * Read once per screen and cached. The same four files are injected at page
+     * start, at commit and after load, and re-reading them from assets on the
+     * UI thread each time was needless work during game launch.
      */
-    private fun shellScriptSources(): List<String> =
-        listOf("dpr.js", "fullscreen.js", "canvaswatch.js", "audiotracker.js").map { name ->
+    private fun shellScriptSources(): List<String> {
+        shellScriptsCache?.let { return it }
+        val scripts = listOf("dpr.js", "fullscreen.js", "canvaswatch.js", "audiotracker.js").map { name ->
             try {
                 assets.open("shell/$name").use { it.readBytes().toString(Charsets.UTF_8) }
             } catch (e: Throwable) {
@@ -1178,6 +1213,9 @@ val bannerEdge = currentGame?.bannerEdge
                 ""
             }
         }
+        shellScriptsCache = scripts
+        return scripts
+    }
 
     private fun injectShellScripts(v: WebView) {
         val ordered = shellScriptSources()
@@ -1185,9 +1223,28 @@ val bannerEdge = currentGame?.bannerEdge
             try {
                 v.evaluateJavascript(js, null)
             } catch (e: Throwable) {
-                // A renderer that has gone away throws here. reloadGame() owns
-                // that case; there is nothing useful to do about it twice.
+                // A renderer that has gone away throws here. onRenderProcessGone
+                // rebuilds the screen in that case; nothing to do twice.
                 Log.w(TAG_TIME, "shell script injection failed: ${e.message}")
+            }
+        }
+    }
+
+    /**
+     * Runs [js] in the page, but only while there is a live page to run it in.
+     *
+     * Ad callbacks and bridge callbacks can arrive after the player has left
+     * the game, when the WebView is destroyed or the activity is finishing.
+     * Touching a destroyed WebView throws on the UI thread, which shows up as
+     * a crash the player never caused.
+     */
+    private fun runJsInPage(js: String) {
+        runOnUiThread {
+            if (!::webView.isInitialized || webViewDead || isFinishing || isDestroyed) return@runOnUiThread
+            try {
+                webView.evaluateJavascript(js, null)
+            } catch (e: Throwable) {
+                Log.w(TAG_TIME, "page script skipped: ${e.message}")
             }
         }
     }
@@ -1242,8 +1299,10 @@ val bannerEdge = currentGame?.bannerEdge
     override fun onPause() {
         super.onPause()
         /* Put the ad strip away with the screen. Left up, it kept its slot in
-           the layout and drew over whatever the player opened next. */
-        adMobManager.hideBanner()
+           the layout and drew over whatever the player opened next. After a
+           renderer death the ad manager has already been destroyed, so do not
+           reach into it. */
+        if (::adMobManager.isInitialized && !webViewDead) adMobManager.hideBanner()
         /* WHY THE WEBVIEW IS NOT STOPPED HERE.
 
            `webView.onPause()` is deferred to `onStop()` below, and that move is
@@ -1268,9 +1327,11 @@ val bannerEdge = currentGame?.bannerEdge
            whole of the pause transition to run the request. `onStop()` still
            arrives promptly - it is the very next callback - so nothing is left
            running behind the shell for longer than it was before. */
-        webView.evaluateJavascript(
-            "window.__studioSuspendAudioAll && window.__studioSuspendAudioAll(true);", null)
-        webView.evaluateJavascript("window.Game && Game.pause && Game.pause();", null)
+        if (::webView.isInitialized && !webViewDead) {
+            webView.evaluateJavascript(
+                "window.__studioSuspendAudioAll && window.__studioSuspendAudioAll(true);", null)
+            webView.evaluateJavascript("window.Game && Game.pause && Game.pause();", null)
+        }
         /* Stop the debug countdown with the screen: it is a singleton, so leaving
            it running would keep a Handler ticking over a dead Activity. */
         com.redundantstudios.arcade.ads.AdDebugBadge.detach()
@@ -1283,11 +1344,15 @@ val bannerEdge = currentGame?.bannerEdge
      */
     override fun onStop() {
         super.onStop()
-        if (::webView.isInitialized) webView.onPause()
+        if (::webView.isInitialized && !webViewDead) webView.onPause()
     }
 
     override fun onResume() {
         super.onResume()
+        // A launch with no game_id finishes in onCreate without ever building
+        // a WebView, and a dead renderer leaves the view destroyed. Both cases
+        // must not touch it.
+        if (!::webView.isInitialized || webViewDead) return
         webView.onResume()
         /* Counterpart to the suspend in onPause - otherwise a game that was
            backgrounded comes back silent. */
@@ -1333,7 +1398,7 @@ val bannerEdge = currentGame?.bannerEdge
         // runs its loop until `Game.destroy()` says otherwise) and lets the
         // games that save on destroy write their progress. It used to be issued
         // after super.onDestroy(), where it never stood a chance of running.
-        if (::webView.isInitialized) {
+        if (::webView.isInitialized && !webViewDead) {
             webView.evaluateJavascript(JS_GAME_DESTROY, null)
             webView.stopLoading()
         }

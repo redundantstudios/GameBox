@@ -1496,7 +1496,13 @@ function showBanner(txt,warn){ const b=$('banner'); b.textContent=txt; b.classLi
 function showBig(txt){ const b=$('big'); b.textContent=txt; b.classList.remove('show'); void b.offsetWidth; b.classList.add('show'); }
 
 /* =========================================================
-   RESPONSIVE TOUCH CONTROLS (unchanged)
+   RESPONSIVE TOUCH CONTROLS
+   1 player:  joystick bottom-left, DASH bottom-right.
+   2 players: P1 joystick bottom-left + DASH above it;
+              P2 joystick top-right    + DASH below it.
+   3/4 players: each player owns a corner; joystick at the
+              corner edge, DASH stacked vertically next to it
+              (above for bottom corners, below for top corners).
    ========================================================= */
 let ctrls=[];
 const keys={};
@@ -1513,27 +1519,23 @@ function buildControls(){
       [ {t:'dash',a:'tl'}, {t:'joy',a:'bl'} ],
       [ {t:'joy',a:'tr'}, {t:'dash',a:'br'} ]
     ];
-  }else if(humans===3){
-    /* Player 3 was given 'bc' - a bottom-CENTRE slot, the one place on the
-       screen that is not a corner. It read as a stray stick marooned in the
-       middle of the field, and it was also the slot the layout had to raise
-       (bcRaise) to clear the centred #sys row underneath it. The four control
-       corners are exactly what the hens are pushed out of at match start
-       (CFG.START_EDGE_CLEAR), so a centre joystick was outside the contract
-       that code assumes. 'tr' is the corner player 2 already uses in 2-player
-       mode, so three players now take bl / br / tr and every stick sits where
-       the spawn exclusion expects to find one. */
+  }else if(modeCfg.count===2){
+    /* P1 (Red): bottom-left joystick, DASH at top-left.
+       P2 (Yellow): top-right joystick, DASH at bottom-right. */
     specs=[
-      [ {t:'joy',a:'bl'}, {t:'dash',a:'bl-side'} ],
-      [ {t:'joy',a:'br'}, {t:'dash',a:'br-side'} ],
-      [ {t:'joy',a:'tr'}, {t:'dash',a:'tr-side'} ]
+      [ {t:'joy',a:'bl'}, {t:'dash',a:'tl'} ],
+      [ {t:'joy',a:'tr'}, {t:'dash',a:'br'} ]
     ];
   }else{
+    /* 3/4 players: each player owns a corner.
+       Joystick at the corner edge, DASH vertically stacked:
+       - bottom corners: dash ABOVE joystick
+       - top corners: dash BELOW joystick */
     specs=[
-      [ {t:'joy',a:'bl'}, {t:'dash',a:'bl-side'} ],
-      [ {t:'joy',a:'br'}, {t:'dash',a:'br-side'} ],
-      [ {t:'joy',a:'tl'}, {t:'dash',a:'tl-side'} ],
-      [ {t:'joy',a:'tr'}, {t:'dash',a:'tr-side'} ]
+      [ {t:'joy',a:'bl'}, {t:'dash',a:'bl-dash-up'} ],  // P1: bottom-left
+      [ {t:'joy',a:'br'}, {t:'dash',a:'br-dash-up'} ],  // P2: bottom-right
+      [ {t:'joy',a:'tl'}, {t:'dash',a:'tl-dash-down'} ],  // P3: top-left
+      [ {t:'joy',a:'tr'}, {t:'dash',a:'tr-dash-down'} ]   // P4: top-right
     ];
   }
   for(let i=0;i<humans;i++){
@@ -1632,11 +1634,23 @@ function layoutControls(){
     for(const pc of c.pieces){
       const el=pc.el, a=pc.sp.a;
       if(pc.sp.t==='joy'){
-        place(el,{w:JD,h:JD,
-          l:(a==='bl'||a==='tl')?m:undefined,
-          r:(a==='br'||a==='tr')?m:undefined,
-          t:(a==='tl'||a==='tr')?m:undefined,
-          b:(a==='bl'||a==='br')?m:undefined});
+        let o;
+        const midTop=Math.round((vh-JD)/2);
+        if(a==='bl')   o={w:JD,h:JD, l:ml,               b:ml};
+        else if(a==='br')   o={w:JD,h:JD, r:mr,               b:ml};
+        else if(a==='tl')   o={w:JD,h:JD, l:ml,               t:ml};
+        else if(a==='lm')   o={w:JD,h:JD, l:ml,               t:midTop};
+        else if(a==='rm')   o={w:JD,h:JD, r:mr,               t:midTop};
+        else if(a==='bc'){
+          /* Center the two-button group on the screen. The joystick is placed
+             just above the third basket's ground area so it doesn't cover the
+             basket or overlap the pause/sound buttons at the bottom edge. */
+          const centerY=Math.round(vh*0.67);
+          o={w:JD,h:JD,l:Math.round(vw/2-(DD+gap)/2-JD/2),t:centerY-Math.round(JD/2)};
+        }
+        else if(a==='tl')   o={w:JD,h:JD, l:ml,               t:ml};
+        else                o={w:JD,h:JD, r:mr,               t:ml};
+        place(el,o);
         const joy=el.querySelector('.joy'), th=el.querySelector('.thumb');
         joy.style.width=joy.style.height=Math.round(jr*2)+'px';
         joy.style.margin=Math.round(-jr)+'px';
@@ -1645,12 +1659,39 @@ function layoutControls(){
         if(c.id!==null){ const r=el.getBoundingClientRect(); c.bx=r.left+r.width/2; c.by=r.top+r.height/2; }
       }else{
         let o;
-        if(a==='bl-side')      o={w:DD,h:DD, l:m+2*jr+gap,      b:m+jr-dr};
-        else if(a==='br-side') o={w:DD,h:DD, r:m+2*jr+gap,      b:m+jr-dr};
-        else if(a==='tl-side') o={w:DD,h:DD, l:m+2*jr+gap,      t:m+jr-dr};
-        else if(a==='tr-side') o={w:DD,h:DD, r:m+2*jr+gap,      t:m+jr-dr};
-        else if(a==='tl')      o={w:DD,h:DD, l:m,               t:m};
-        else                   o={w:DD,h:DD, r:m,               b:m};
+        const midTopDash=Math.round((vh-DD)/2);
+        const dashLaneOffset = Math.round((JD-DD)/2);
+        if(a==='lm') o={w:DD,h:DD,l:ml+JD+gap,t:midTopDash};
+        else if(a==='rm') o={w:DD,h:DD,r:mr+JD+gap,t:midTopDash};
+        else if(a==='bc'){
+          const centerY=Math.round(vh*0.67);
+          o={w:DD,h:DD,l:Math.round(vw/2+(JD+gap)/2-DD/2),t:centerY-Math.round(DD/2)};
+        }
+        /* 3/4-player & 2-player: DASH vertically stacked with joystick in each corner.
+       - Bottom corners (bl, br): joystick at bottom edge, dash ABOVE it (gap between)
+       - Top corners (tl, tr):    joystick at top edge,    dash BELOW it (gap between) */
+        else if(a==='bl-dash-up')  o={w:DD,h:DD, l:ml+dashLaneOffset, b:ml+JD+gap};
+        else if(a==='br-dash-up')  o={w:DD,h:DD, r:mr+dashLaneOffset, b:ml+JD+gap};
+        else if(a==='tl-dash-down') o={w:DD,h:DD, l:ml+dashLaneOffset, t:ml+JD+gap};
+        else if(a==='tr-dash-down') o={w:DD,h:DD, r:mr+dashLaneOffset, t:ml+JD+gap};
+        /* 2-player aliases */
+        else if(a==='l-side')      o={w:DD,h:DD, l:ml+dashLaneOffset, b:ml+JD+gap};
+        else if(a==='r-side')      o={w:DD,h:DD, r:mr+dashLaneOffset, b:ml+JD+gap};
+        else if(a==='l-side-top')  o={w:DD,h:DD, l:ml+dashLaneOffset, t:ml+JD+gap};
+        else if(a==='r-side-top')  o={w:DD,h:DD, r:mr+dashLaneOffset, t:ml+JD+gap};
+        else if(a==='l-up')   o={w:DD,h:DD, l:ml,               b:ml+JD+gap};
+        else if(a==='l-down') o={w:DD,h:DD, l:ml,               t:ml+JD+gap};
+        else if(a==='r-up')   o={w:DD,h:DD, r:mr,               b:ml+JD+gap};
+        else if(a==='r-down') o={w:DD,h:DD, r:mr,               t:ml+JD+gap};
+        else if(a==='tl')     o={w:DD,h:DD, l:ml,               t:ml};
+        else if(a==='br'){
+          /* Solo DASH: lift it slightly above the bottom-right joystick lane
+             so the two thumb targets don't feel crowded against the same edge.
+             Other modes keep their original bottom-right anchor. */
+          const soloLift = modeCfg.humans===1 ? clamp(short*0.075,32,52) : 0;
+          o={w:DD,h:DD,r:mr,b:ml+soloLift};
+        }
+        else                  o={w:DD,h:DD, r:mr,               b:ml};
         place(el,o);
         const db=el.querySelector('.dashb');
         db.style.width=db.style.height=Math.round(dr*2)+'px';

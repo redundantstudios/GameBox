@@ -88,6 +88,9 @@ class UpdateCoordinator(private val activity: FragmentActivity) {
         // Genuine upgrade.
         SettingsManager.lastSeenVersion = running
         if (SettingsManager.updateCompletedShown) return
+        // Do not burn the one-shot on a screen that is already going away: the
+        // dialog would throw BadTokenException and the player would never see it.
+        if (!canShowDialogs()) return
         SettingsManager.updateCompletedShown = true
 
         AlertDialog.Builder(activity)
@@ -97,6 +100,10 @@ class UpdateCoordinator(private val activity: FragmentActivity) {
                 ArcadeNotifier.postUpdateComplete(activity)
             }
             .setNegativeButton(R.string.not_now, null)
+            /* Only the on-screen buttons may close this. A stray tap on the dim
+               area outside the panel (or the system back gesture) used to
+               dismiss the update conversation before the player had read it. */
+            .setCancelable(false)
             .show()
     }
 
@@ -107,6 +114,10 @@ class UpdateCoordinator(private val activity: FragmentActivity) {
                     AppUpdate.availableVersionCode(activity) { offered ->
                         if (offered <= 0) return@availableVersionCode
                         if (SettingsManager.updatePromptedVersion == offered) return@availableVersionCode
+                        // The callback can land after Home is gone. Showing then
+                        // throws BadTokenException, and stamping would silently
+                        // swallow the offer for this version.
+                        if (!canShowDialogs()) return@availableVersionCode
                         // Stamp before showing, not after: if the dialog is
                         // killed by a rotation we still do not re-ask.
                         SettingsManager.updatePromptedVersion = offered
@@ -116,8 +127,9 @@ class UpdateCoordinator(private val activity: FragmentActivity) {
 
                 AppUpdate.State.InProgress ->
                     // A flow we started earlier was interrupted. Pick it back
-                    // up rather than stacking a second dialog on top.
-                    AppUpdate.start(activity, launcher) { }
+                    // up rather than stacking a second dialog on top - but never
+                    // start a Play flow from a screen that is already dead.
+                    if (canShowDialogs()) AppUpdate.start(activity, launcher) { }
 
                 else -> Unit
             }
@@ -125,6 +137,7 @@ class UpdateCoordinator(private val activity: FragmentActivity) {
     }
 
     private fun showOffer() {
+        if (!canShowDialogs()) return
         AlertDialog.Builder(activity)
             .setTitle(R.string.update_title)
             .setMessage(R.string.update_body)
@@ -132,6 +145,9 @@ class UpdateCoordinator(private val activity: FragmentActivity) {
                 startFlow()
             }
             .setNegativeButton(R.string.update_later, null)
+            /* Must be answered with a button. Touching outside the panel used to
+               silently cancel it; "Update" still opens the Play Store flow. */
+            .setCancelable(false)
             .show()
     }
 
@@ -156,4 +172,13 @@ class UpdateCoordinator(private val activity: FragmentActivity) {
     fun onResume() {
         AppUpdate.completeFlexible(activity)
     }
+
+    /**
+     * A dialog may only be attached to a live activity. Play's callbacks are
+     * asynchronous, so the screen that started the check can be gone by the
+     * time the answer arrives - and showing a dialog then throws
+     * [android.view.WindowManager.BadTokenException].
+     */
+    private fun canShowDialogs(): Boolean =
+        !activity.isFinishing && !activity.isDestroyed
 }

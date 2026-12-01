@@ -632,6 +632,20 @@ function computeZones(){
       // SOLO VS BOT: joystick bottom-left, dash bottom-right
       jx=safeL+jr+m; jy=ch-safeB-jr-m;
       dx=cw-safeR-dr-m; dy=jy;
+    }else if(humans.length===2){
+      /* TWO PLAYERS — SAME LAYOUT AS EGG RUSH.
+         P1: joystick bottom-left, DASH top-left.
+         P2: joystick top-right,    DASH bottom-right.
+         Each player's stick and button sit on OPPOSITE diagonal corners, so the
+         two thumbs never share a corner and neither player reaches across the
+         phone. 3- and 4-player layouts are untouched. */
+      if(p===humans[0]){
+        jx=safeL+jr+m;      jy=ch-safeB-jr-m;   // P1 stick: bottom-left
+        dx=safeL+dr+m;      dy=safeT+dr+m;      // P1 dash: top-left
+      }else{
+        jx=cw-safeR-jr-m;   jy=safeT+jr+m;      // P2 stick: top-right
+        dx=cw-safeR-dr-m;   dy=ch-safeB-dr-m;   // P2 dash: bottom-right
+      }
     }else{
       const left=(s===0||s===2), bottom=(s<2);
       // Joystick hugs its corner (safe-area aware)

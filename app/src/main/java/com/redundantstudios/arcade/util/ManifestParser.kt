@@ -12,7 +12,19 @@ import java.io.InputStreamReader
 object ManifestParser {
     private const val TAG = "ManifestParser"
 
+    /**
+     * The catalogue is baked into the APK, so it cannot change without a
+     * reinstall. Cache the first successful scan: Home, Mode and Game all ask
+     * for this list, and without the cache each of them re-opened 31 asset
+     * files. Screens that ask after the first scan now get the list for free.
+     */
+    @Volatile
+    private var cached: List<GameManifest>? = null
+
+    @Synchronized
     fun scanGames(context: Context): List<GameManifest> {
+        cached?.let { return it }
+
         val games = mutableListOf<GameManifest>()
         val assetManager = context.assets
 
@@ -141,6 +153,9 @@ object ManifestParser {
             Log.e(TAG, "Error scanning games: ${e.message}")
         }
 
+        // Only cache a real result: a transient failure must not pin an empty
+        // catalogue for the rest of the process.
+        if (games.isNotEmpty()) cached = games
         return games
     }
 }

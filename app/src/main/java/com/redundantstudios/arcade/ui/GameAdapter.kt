@@ -72,10 +72,7 @@ class GameAdapter(
         // up by name (see util.resName convention in that script). When a game has
         // no artwork yet the tile keeps its flat manifest colour and the title
         // text becomes the label.
-        val artId = holder.itemView.resources.getIdentifier(
-            "tile_${game.id.lowercase().replace('-', '_')}", "drawable",
-            holder.itemView.context.packageName
-        )
+        val artId = tileArtId(holder.itemView.context, game.id)
         if (artId != 0) {
             /* The card draws its own art, clipped to its rounded body and stroked
                over by the border - so no hairline or corner sliver can appear. */
@@ -130,6 +127,32 @@ class GameAdapter(
                 else -> false
             }
         }
+    }
+
+    /**
+     * Resolves a game's tile drawable once per process.
+     *
+     * `getIdentifier` is name-based and relatively slow, and this ran on every
+     * bind of every tile while scrolling. The resource table cannot change
+     * without a reinstall, so the answer is cached by game id.
+     */
+    private fun tileArtId(context: android.content.Context, gameId: String): Int {
+        artIdCache[gameId]?.let { return it }
+        val id = try {
+            context.resources.getIdentifier(
+                "tile_${gameId.lowercase().replace('-', '_')}", "drawable",
+                context.packageName
+            )
+        } catch (_: Throwable) {
+            0
+        }
+        artIdCache[gameId] = id
+        return id
+    }
+
+    private companion object {
+        /** game id -> drawable resource id (0 when the game has no artwork). */
+        val artIdCache = HashMap<String, Int>()
     }
 
     private fun tileColor(value: String): Int {

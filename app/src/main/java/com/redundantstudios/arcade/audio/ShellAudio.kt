@@ -35,6 +35,7 @@ import com.redundantstudios.arcade.util.SettingsManager
 object ShellAudio {
 
     private var soundPool: SoundPool? = null
+    private var soundPoolFailed = false
     private var bgm: BgmLoop? = null
     private var appContext: Context? = null
 
@@ -128,7 +129,7 @@ object ShellAudio {
     }
 
     fun init(context: Context) {
-        if (soundPool != null) return
+        if (soundPool != null || soundPoolFailed) return
         val app = context.applicationContext
         appContext = app
         SettingsManager.init(app)
@@ -138,14 +139,26 @@ object ShellAudio {
             .setUsage(AudioAttributes.USAGE_MEDIA)
             .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
             .build()
-        soundPool = SoundPool.Builder()
-            .setMaxStreams(4)
-            .setAudioAttributes(attrs)
-            .build()
-        tapId = soundPool!!.load(app, R.raw.sfx_tap, 1)
-        selectId = soundPool!!.load(app, R.raw.sfx_select, 1)
-        backId = soundPool!!.load(app, R.raw.sfx_back, 1)
-        tickId = soundPool!!.load(app, R.raw.sfx_tick, 1)
+        val pool = try {
+            SoundPool.Builder()
+                .setMaxStreams(4)
+                .setAudioAttributes(attrs)
+                .build()
+        } catch (e: Throwable) {
+            android.util.Log.w("ShellAudio", "SoundPool unavailable: ${e.message}")
+            null
+        }
+        if (pool == null) {
+            // Do not retry on every tap; a device without audio is not an error
+            // the player can act on.
+            soundPoolFailed = true
+            return
+        }
+        soundPool = pool
+        tapId = pool.load(app, R.raw.sfx_tap, 1)
+        selectId = pool.load(app, R.raw.sfx_select, 1)
+        backId = pool.load(app, R.raw.sfx_back, 1)
+        tickId = pool.load(app, R.raw.sfx_tick, 1)
     }
 
     /**
@@ -300,10 +313,17 @@ object ShellAudio {
     private fun ensureBgm(): BgmLoop? {
         bgm?.let { return it }
         val app = appContext ?: return null
-        val loop = BgmLoop(app, R.raw.bgm_shell)
-        bgm = loop
-        loop.prepare()
-        return loop
+        return try {
+            val loop = BgmLoop(app, R.raw.bgm_shell)
+            bgm = loop
+            loop.prepare()
+            loop
+        } catch (e: Throwable) {
+            // A failed decode must leave the shell silent, not crash it.
+            android.util.Log.w("ShellAudio", "BGM unavailable: ${e.message}")
+            bgm = null
+            null
+        }
     }
 
     fun release() {
