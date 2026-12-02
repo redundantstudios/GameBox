@@ -60,7 +60,8 @@ class ModeActivity : ThemedActivity() {
             "quick-draw",
             "undercover",
             "reaction-royale",
-            "blind-fire"
+            "blind-fire",
+            "fake-stroke"
         )
 
         /**
