@@ -15,7 +15,7 @@
         <item name="android:launchTaskBehindSourceAnimation">@anim/fade_out</item>
     </style>
 
-    <style name="Theme.Shell" parent="Theme.MaterialComponents.DayNight.NoActionBar">
+    <style name="Theme.Shell.Base" parent="Theme.MaterialComponents.DayNight.NoActionBar">
         <item name="colorPrimary">@color/studio_ink</item>
         <item name="colorPrimaryVariant">@color/studio_ink</item>
         <item name="colorOnPrimary">@color/white</item>
@@ -28,17 +28,28 @@
         <item name="android:windowLightStatusBar">true</item>
     <item name="android:windowBackground">@color/studio_background</item>
     <item name="android:windowAnimationStyle">@style/NavWindowAnim</item>
+    <!-- And the same edge-to-edge promise the game screens make: the content
+         spans the whole display instead of being shrunk to fit inside it. -->
+    <item name="android:windowOptOutEdgeToEdgeEnforcement">false</item>
+    </style>
+
     <!-- THE DISPLAY CUTOUT, ON THE SHELL'S OWN SCREENS TOO.
          The launcher's theme carried no cutout declaration, so the platform
          kept its default: in PORTRAIT it LETTERBOXES the content in the camera
          hole, and the hole is painted by the system - a black strip across the
-         top of the arcade grid on a punch-hole phone. The game screens have
-         declared `always` since the cutout work; the launcher needs it as well,
-         so the shell is full screen on every phone, all the time. -->
-    <item name="android:windowLayoutInDisplayCutoutMode">always</item>
-    <!-- And the same edge-to-edge promise the game screens make: the content
-         spans the whole display instead of being shrunk to fit inside it. -->
-    <item name="android:windowOptOutEdgeToEdgeEnforcement">false</item>
+         top of the arcade grid on a punch-hole phone.
+
+         API 30 IS THE DIVIDING LINE. LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS is
+         value 3, and value 3 does not exist before API 30. Publishing it in
+         the base theme made Android 9 and 10 throw
+         "Unknown windowLayoutInDisplayCutoutMode: 3" from
+         PhoneWindow.generateLayout during setContentView - a launch crash on
+         exactly those versions (Play Console, version 7). shortEdges is the
+         strongest mode those releases understand, and in portrait it still
+         draws into the top cutout. values-v30/themes.xml raises it to ALWAYS
+         on Android 11+, so nothing changes on newer phones. -->
+    <style name="Theme.Shell" parent="Theme.Shell.Base">
+        <item name="android:windowLayoutInDisplayCutoutMode">shortEdges</item>
     </style>
 
     <!-- Game windows are OPAQUE, and their background is the SHELL'S own colour.
@@ -63,18 +74,20 @@
         <item name="android:navigationBarColor">@android:color/transparent</item>
         <item name="android:enforceStatusBarContrast">false</item>
         <item name="android:enforceNavigationBarContrast">false</item>
-        <!-- THE DISPLAY CUTOUT. The camera hole of the phone is a CORNER cutout,
-             so in landscape it lands on a LONG edge and the platform then
-             letterboxes the game away from it - a dead band with the camera in
-             it, which the player reported as "the game is not full screen".
-             Measured on the OPPO A55 (CPH2219, ColorOS): the window frame sat
-             at [115,0][2400,1080] - exactly the cutout width - with an
-             "EffectLayer (Letterbox - left)" beside it. "always" lets the game
-             run under the hole; the system still draws the hole itself.
-             This has to live in the THEME: the window attributes are re-applied
-             from the theme when the decor is created (setContentView), which
-             silently discarded the value set programmatically before that. -->
-        <item name="android:windowLayoutInDisplayCutoutMode">always</item>
+        <!-- THE DISPLAY CUTOUT IS INHERITED FROM Theme.Shell.
+             The camera hole of the phone is a CORNER cutout, so in landscape it
+             lands on a LONG edge and the platform then letterboxes the game
+             away from it - a dead band with the camera in it, which the player
+             reported as "the game is not full screen". Measured on the OPPO A55
+             (CPH2219, ColorOS): the window frame sat at [115,0][2400,1080] -
+             exactly the cutout width - with an "EffectLayer (Letterbox - left)"
+             beside it. "always" lets the game run under the hole; the system
+             still draws the hole itself.
+
+             It is deliberately NOT declared here: Theme.Shell owns the value
+             and switches it per API level (shortEdges below 30, always from
+             30). Declaring `always` here as well is what crashed Android 9/10
+             during setContentView, because value 3 did not exist there. -->
     </style>
 
     <style name="Theme.App.Starting" parent="Theme.SplashScreen">

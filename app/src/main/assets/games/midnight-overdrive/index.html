@@ -5422,8 +5422,10 @@ $('continueBtn').addEventListener('click',e=>{ e.stopPropagation();
  $('settingsVibration').addEventListener('click',e=>{
    e.stopPropagation(); const on=store.get('moVibration')!=='0'; store.set('moVibration',on?'0':'1'); syncSettingsUI(); AU.uiClick();
  });
- $('over')?.addEventListener('click',e=>{ e.stopPropagation(); });
- $('pausedOv')?.addEventListener('click',togglePause);
+ const overEl = $('over');
+ if (overEl) overEl.addEventListener('click',e=>{ e.stopPropagation(); });
+ const pausedOvEl = $('pausedOv');
+ if (pausedOvEl) pausedOvEl.addEventListener('click',togglePause);
  function syncSettingsUI(){
    $('settingsSfx').classList.toggle('on',AU.sfxOn); $('settingsSfx').textContent=AU.sfxOn?'ON':'OFF';
    $('settingsMusic').classList.toggle('on',AU.musOn); $('settingsMusic').textContent=AU.musOn?'ON':'OFF';
@@ -5606,16 +5608,20 @@ tick();
     if(panel) panel.classList.remove('hidden');
   }
 
-  q('howBtn')?.addEventListener('click',function(e){
+  const howBtnEl = q('howBtn');
+  if (howBtnEl) howBtnEl.addEventListener('click',function(e){
     e.stopPropagation(); showOnly(how);
   });
-  q('howClose')?.addEventListener('click',function(e){
+  const howCloseEl = q('howClose');
+  if (howCloseEl) howCloseEl.addEventListener('click',function(e){
     e.stopPropagation(); showOnly(home);
   });
-  q('settingsBtn')?.addEventListener('click',function(e){
+  const settingsBtnEl = q('settingsBtn');
+  if (settingsBtnEl) settingsBtnEl.addEventListener('click',function(e){
     e.stopPropagation(); showOnly(settings);
   });
-  q('settingsClose')?.addEventListener('click',function(e){
+  const settingsCloseEl = q('settingsClose');
+  if (settingsCloseEl) settingsCloseEl.addEventListener('click',function(e){
     e.stopPropagation(); showOnly(home);
   });
 })();
