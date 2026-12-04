@@ -1,0 +1,19 @@
+<resources>
+    <!--
+      API 30+ ONLY: draw all the way into the display cutout.
+
+      `windowLayoutInDisplayCutoutMode = always` is value 3, introduced in
+      API 30. The base theme (values/themes.xml) deliberately uses shortEdges
+      because Android 9 and 10 reject value 3 with
+      "Unknown windowLayoutInDisplayCutoutMode: 3" while PhoneWindow is
+      generating the layout during setContentView - the launch crash reported
+      for version 7 in Play Console.
+
+      Theme.Shell.Game inherits this value through Theme.Shell, so a landscape
+      game still gets the full display past a long-edge camera hole on Android
+      11+, while older releases keep the strongest mode they understand.
+    -->
+    <style name="Theme.Shell" parent="Theme.Shell.Base">
+        <item name="android:windowLayoutInDisplayCutoutMode">always</item>
+    </style>
+</resources>

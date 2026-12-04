@@ -10,6 +10,11 @@ android {
     // com.redundantstudios.arcade and the two no longer need to diverge.
     namespace 'com.redundantstudios.arcade'
     compileSdk 36
+    // Pin the build tools to the same API as compileSdk. Without this, AGP
+    // 8.7.3 asks for its default 34.0.0, which is not installed on every
+    // workstation (and installing it needs an SDK licence), while 36.0.0 is
+    // already present alongside android-36.
+    buildToolsVersion '36.0.0'
 
     defaultConfig {
         // THE ID GOOGLE PLAY SEES. It must match the Play Console listing
@@ -34,8 +39,11 @@ android {
 // Escape, Cannon Battle and Stickman Archers, fixes the NEW badge window and
 // the Blind Fire setup/arena issues, so it is a strict step up from every
 // published build.
-versionCode 7
-versionName "1.5.0"
+// 1.5.1 / 8 is the Android 9/10 launch-crash fix: the base shell theme
+// uses shortEdges and only values-v30 raises it to always. It also drops
+// optional chaining from Midnight Overdrive so old WebViews can parse it.
+versionCode 8
+versionName "1.5.1"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
     }
 
