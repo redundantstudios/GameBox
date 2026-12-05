@@ -35,8 +35,10 @@ if not defined JAVA_HOME (
 if defined JAVA_HOME set "PATH=%JAVA_HOME%\bin;%PATH%"
 
 rem ---- Gradle ----
+rem The project wrapper pins Gradle 9.6.1 (AGP 9.5.3 requires 9.6.0+).
 set "GRADLE_CMD="
-if defined GRADLE_HOME (
+if exist "%PROJECT_DIR%gradlew.bat" set "GRADLE_CMD=%PROJECT_DIR%gradlew.bat"
+if defined GRADLE_HOME if not defined GRADLE_CMD (
   if exist "%GRADLE_HOME%\bin\gradle.bat" set "GRADLE_CMD=%GRADLE_HOME%\bin\gradle.bat"
 )
 if not defined GRADLE_CMD (

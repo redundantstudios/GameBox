@@ -1,6 +1,8 @@
 plugins {
     id 'com.android.application'
-    id 'org.jetbrains.kotlin.android'
+    // AGP 9 compiles Kotlin itself (built-in Kotlin, KGP 2.2.10). Applying
+    // org.jetbrains.kotlin.android here would conflict with the built-in Kotlin
+    // extension and is rejected by AGP 9's new DSL.
 }
 
 android {
@@ -8,24 +10,24 @@ android {
     // They used to differ (namespace ...arcade, applicationId ...minigames);
     // the old listing has been deleted, so the new one is created under
     // com.redundantstudios.arcade and the two no longer need to diverge.
-    namespace 'com.redundantstudios.arcade'
-    compileSdk 36
+    namespace = 'com.redundantstudios.arcade'
+    compileSdk = 36
     // Pin the build tools to the same API as compileSdk. Without this, AGP
-    // 8.7.3 asks for its default 34.0.0, which is not installed on every
+    // would ask for its default Build Tools, which is not installed on every
     // workstation (and installing it needs an SDK licence), while 36.0.0 is
     // already present alongside android-36.
-    buildToolsVersion '36.0.0'
+    buildToolsVersion = '36.0.0'
 
     defaultConfig {
         // THE ID GOOGLE PLAY SEES. It must match the Play Console listing
         // EXACTLY, or the upload is rejected. The fresh listing is created
         // under this id.
-        applicationId "com.redundantstudios.arcade"
-        minSdk 24
+        applicationId = "com.redundantstudios.arcade"
+        minSdk = 24
         // Google Play requires a target at API 35+ for new uploads as of
         // Aug 2025, and this app is now on 36 so the newest behaviour changes
         // (edge-to-edge, predictive back) are what we actually test on device.
-        targetSdk 36
+        targetSdk = 36
 // v1 was the first closed-test upload. v2 is the first release carrying the
 // in-app update system, so it is the first version a player can be *offered*
 // an update to. The completion popup compares against lastSeenVersion, which
@@ -42,9 +44,9 @@ android {
 // 1.5.1 / 8 is the Android 9/10 launch-crash fix: the base shell theme
 // uses shortEdges and only values-v30 raises it to always. It also drops
 // optional chaining from Midnight Overdrive so old WebViews can parse it.
-versionCode 8
-versionName "1.5.1"
-        testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
+versionCode = 8
+versionName = "1.5.1"
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
     // Release signing.
@@ -100,14 +102,14 @@ versionName "1.5.1"
             // R8 strips unused classes and methods. The rules that keep the
             // WebView bridge and XML-inflated views alive live in
             // app/proguard-rules.pro - read it before changing anything here.
-            minifyEnabled true
-            shrinkResources true
+            minifyEnabled = true
+            shrinkResources = true
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
-            signingConfig signingConfigs.release
+            signingConfig = signingConfigs.release
         }
     }
     buildFeatures {
-        buildConfig true
+        buildConfig = true
     }
     // Single source of truth for the AdMob APPLICATION_ID, injected into
     // AndroidManifest.xml as ${admobAppId}. It must be the APP id that owns the
@@ -122,16 +124,32 @@ versionName "1.5.1"
         sourceCompatibility JavaVersion.VERSION_1_8
         targetCompatibility JavaVersion.VERSION_1_8
     }
-    kotlinOptions {
-        jvmTarget = '1.8'
+}
+
+// Built-in Kotlin (AGP 9) replaced the old android.kotlinOptions{} block.
+// Keeping the Kotlin JVM target aligned with compileOptions.targetCompatibility
+// (Java 8) preserves the exact bytecode level the apps' games and WebView
+// bridge were built and tested against.
+kotlin {
+    compilerOptions {
+        jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_1_8
     }
 }
 
 dependencies {
-    implementation 'androidx.core:core-ktx:1.12.0'
-    implementation 'androidx.appcompat:appcompat:1.6.1'
-    implementation 'com.google.android.material:material:1.11.0'
-    implementation 'androidx.constraintlayout:constraintlayout:2.1.4'
+    // Material 1.14.0 is the first release whose EdgeToEdgeUtils avoids the
+    // Window.setStatusBarColor / setNavigationBarColor calls on Android 15+.
+    // MaterialDatePicker (kept by androidx.fragment's Fragment-factory rule
+    // even though this app never uses it) calls that helper from onStart(), so
+    // on 1.11.0 Play's Android 15 scan reported
+    // com.google.android.material.datepicker.m.o as a deprecated-API source.
+    // 1.14.0 needs appcompat 1.7.0 / core 1.16.0; both are API-compatible with
+    // this app (compileSdk 36, minSdk 24) and do not require a Kotlin 2.x
+    // toolchain.
+    implementation 'androidx.core:core-ktx:1.16.0'
+    implementation 'androidx.appcompat:appcompat:1.7.0'
+    implementation 'com.google.android.material:material:1.14.0'
+    implementation 'androidx.constraintlayout:constraintlayout:2.2.1'
 
     // AdMob & UMP
     implementation 'com.google.android.gms:play-services-ads:23.6.0'

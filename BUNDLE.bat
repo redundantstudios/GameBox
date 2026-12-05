@@ -8,12 +8,15 @@ rem file that is not a well-formed zip archive". The cause was a ZERO-BYTE
 rem app-release.aab - a placeholder had been created but no real bundle was ever
 rem produced or copied. This script now fails loudly instead of leaving an empty
 rem file sitting in Downloads to be uploaded by mistake.
-set JAVA_HOME=C:\Users\srinu\.jdk\jdk-17.0.10+7
-set PATH=%JAVA_HOME%\bin;%PATH%
+rem Prefer the JDK 17 the project is tested with, but do not override a valid
+rem JAVA_HOME the caller already set. The project wrapper pins Gradle 9.6.1.
+if not defined JAVA_HOME if exist "C:\Users\srinu\.jdk\jdk-17.0.10+7\bin\java.exe" set "JAVA_HOME=C:\Users\srinu\.jdk\jdk-17.0.10+7"
+if not defined JAVA_HOME if exist "C:\Program Files\Unity\Hub\Editor\6000.3.17f1\Editor\Data\PlaybackEngines\AndroidPlayer\OpenJDK\bin\java.exe" set "JAVA_HOME=C:\Program Files\Unity\Hub\Editor\6000.3.17f1\Editor\Data\PlaybackEngines\AndroidPlayer\OpenJDK"
+if defined JAVA_HOME set "PATH=%JAVA_HOME%\bin;%PATH%"
 cd /d "%~dp0"
 
 echo Building release bundle ^(R8 + resource shrinking - several minutes^)...
-call C:\Users\srinu\.gradle-dist\gradle-8.11.1\bin\gradle.bat bundleRelease
+call "%~dp0gradlew.bat" bundleRelease
 if errorlevel 1 (echo BUNDLE BUILD FAILED & exit /b 1)
 
 set BUNDLE=app\build\outputs\bundle\release\app-release.aab

@@ -1,10 +1,12 @@
 @echo off
 setlocal
-set "PROJECT_DIR=C:\Users\MACHENN INNOVATIONS\Desktop\bobby\GameBox"
-set "GRADLE=C:\Users\MACHENN INNOVATIONS\.gradle-dist\gradle-8.11.1\bin\gradle.bat"
-set "ADB=C:\Users\MACHENN INNOVATIONS\AppData\Local\Android\Sdk\platform-tools\adb.exe"
-set "JAVA_HOME=C:\Users\MACHENN INNOVATIONS\.jdk\jdk-17.0.20.1+1"
-set "PATH=%JAVA_HOME%\bin;%PATH%"
+rem Run from this script's folder and use the project wrapper (Gradle 9.6.1).
+set "PROJECT_DIR=%~dp0"
+set "GRADLE=%PROJECT_DIR%gradlew.bat"
+if not defined ADB if exist "%LOCALAPPDATA%\Android\Sdk\platform-tools\adb.exe" set "ADB=%LOCALAPPDATA%\Android\Sdk\platform-tools\adb.exe"
+if not defined ADB if defined ANDROID_HOME if exist "%ANDROID_HOME%\platform-tools\adb.exe" set "ADB=%ANDROID_HOME%\platform-tools\adb.exe"
+if not defined JAVA_HOME if exist "C:\Program Files\Unity\Hub\Editor\6000.3.17f1\Editor\Data\PlaybackEngines\AndroidPlayer\OpenJDK\bin\java.exe" set "JAVA_HOME=C:\Program Files\Unity\Hub\Editor\6000.3.17f1\Editor\Data\PlaybackEngines\AndroidPlayer\OpenJDK"
+if defined JAVA_HOME set "PATH=%JAVA_HOME%\bin;%PATH%"
 cd /d "%PROJECT_DIR%"
 if errorlevel 1 (
     echo CD FAILED
