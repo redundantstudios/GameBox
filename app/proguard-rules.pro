@@ -27,7 +27,17 @@
 -keep class com.redundantstudios.arcade.bridge.NativeBridgeContext { *; }
 
 # ---- 2. views inflated from XML ---------------------------------------
--keep public class * extends android.view.View {
+# Narrowed from the former broad `-keep public class * extends android.view.View`
+# to avoid retaining Material's date-picker chain (EdgeToEdgeUtils → deprecated
+# Window.setStatusBarColor/setNavigationBarColor) in Play Console Android 15 scans.
+# MaterialCalendarGridView is kept by AAPT from Material's own layouts and has
+# no deprecated call sites, so it is left to the AAPT keep rules.
+-keep public class androidx.** extends android.view.View {
+    public <init>(android.content.Context);
+    public <init>(android.content.Context, android.util.AttributeSet);
+    public <init>(android.content.Context, android.util.AttributeSet, int);
+}
+-keep public class com.redundantstudios.** extends android.view.View {
     public <init>(android.content.Context);
     public <init>(android.content.Context, android.util.AttributeSet);
     public <init>(android.content.Context, android.util.AttributeSet, int);
@@ -35,10 +45,32 @@
 -keep public class com.redundantstudios.arcade.ui.** { *; }
 
 # ---- 3. manifest-referenced components --------------------------------
--keep public class * extends android.app.Activity
--keep public class * extends android.app.Application
--keep public class * extends android.app.Service
--keep public class * extends android.content.BroadcastReceiver
+# AGP 9 enables android.r8.strictFullModeForKeepRules by default, so
+# `-keep class A` no longer implies keeping A's default constructor. Spell the
+# no-arg constructor out for the manifest-instantiated base classes as well as
+# the AAPT-generated rules above.
+-keep public class * extends android.app.Activity {
+    public <init>();
+}
+-keep public class * extends android.app.Application {
+    public <init>();
+}
+-keep public class * extends android.app.Service {
+    public <init>();
+}
+-keep public class * extends android.content.BroadcastReceiver {
+    public <init>();
+}
+
+# ---- Room / WorkManager generated databases ---------------------------
+# Room locates its generated implementation by reflection and instantiates it
+# with Class.newInstance(). Room 2.5.0 (pulled in by WorkManager 2.9.0) ships
+# a BARE `-keep class * extends androidx.room.RoomDatabase` consumer rule.
+# Under AGP 9 strict full mode that no longer implies keeping the generated
+# *_Impl no-arg constructor, so WorkManager crashes at process start:
+#   "Failed to create an instance of class androidx.work.impl.WorkDatabase_Impl"
+# (InstantiationException). Keep the generated database classes whole.
+-keep class * extends androidx.room.RoomDatabase { *; }
 
 # ---- WebView glue ----------------------------------------------------
 # Games run in a WebView and are the app's real content; do not let the

@@ -4,11 +4,13 @@ import android.app.Activity
 import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.os.Build
 import android.os.Bundle
 import android.os.SystemClock
 import android.view.View
 import android.view.ViewGroup
 import android.widget.ImageView
+import androidx.activity.enableEdgeToEdge
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.widget.NestedScrollView
 import com.redundantstudios.arcade.audio.ShellAudio
@@ -140,6 +142,35 @@ abstract class ThemedActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         SettingsManager.init(this)
         SettingsManager.applyTheme()
+        /* EDGE-TO-EDGE, ON EVERY ANDROID VERSION.
+           Android 15 (API 35) enforces edge-to-edge for apps targeting 35+,
+           but older releases do NOT - so without this call the shell was
+           edge-to-edge on Android 15 and inset by the system on Android 14 and
+           below. That is exactly what Play's "Edge-to-edge may not display for
+           all users" recommendation is about: the layout was not consistent,
+           and the app never opted in on the versions where opting in is still
+           a choice.
+
+           EdgeToEdge.enable() is the AndroidX helper Play asks for. It sets
+           decorFitsSystemWindows=false and makes the system bars transparent,
+           using the right per-API implementation (and a contrast scrim for
+           3-button navigation on API 26-28). The bars are drawn OVER our
+           gradient because the gradient lives on the content root; the shell
+           then gives its content the inset back as padding (see
+           applyWindowInsets). It must run before super.onCreate(), because
+           AppCompat creates the decor there.
+
+           API 35 IS SKIPPED ON PURPOSE. Android 15 already enforces
+           edge-to-edge for a target-35+ app, so the call is redundant there.
+           It is also the one version where the activity 1.8.0 helper still
+           runs the (now deprecated) Window.setStatusBarColor /
+           setNavigationBarColor path - 1.8.0 predates the API-35 implementation
+           that skips those setters. Calling it only below 35 keeps the
+           back-compatible opt-in and avoids touching the deprecated APIs on the
+           release that Play scans for them. */
+        if (Build.VERSION.SDK_INT < 35) {
+            enableEdgeToEdge()
+        }
         super.onCreate(savedInstanceState)
         // Screen-change motion is owned by one place: arm this screen's own
         // open/close animation, then dissolve its content in as soon as it has
@@ -334,8 +365,15 @@ abstract class ThemedActivity : AppCompatActivity() {
         val baseRight = root.paddingRight
         val baseBottom = root.paddingBottom
         androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(root) { view, insets ->
+            /* SYSTEM BARS *AND* THE DISPLAY CUTOUT. The status-bar inset is
+               normally at least as tall as a top cutout in portrait, but that
+               is not guaranteed for every panel/ROM, and the shell is pinned
+               to portrait so the cutout is always on the top edge. Taking the
+               union means a tall camera hole can never sit on the title or the
+               first row of cards. */
             val bars = insets.getInsets(
-                androidx.core.view.WindowInsetsCompat.Type.systemBars()
+                androidx.core.view.WindowInsetsCompat.Type.systemBars() or
+                    androidx.core.view.WindowInsetsCompat.Type.displayCutout()
             )
             view.setPadding(
                 baseLeft + bars.left,

@@ -4,11 +4,12 @@ buildscript {
         mavenCentral()
     }
     dependencies {
-        // AGP 8.2.2 refused compileSdk 36 ("installed Build Tools revision X is
-        // corrupted" / max supported 34). 8.7.3 is the first line that compiles
-        // against android-36 and needs Gradle 8.9+, so BUILD/BUNDLE now call the
-        // 8.11.1 distribution in ~/.gradle-dist.
-        classpath 'com.android.tools.build:gradle:8.7.3'
-        classpath "org.jetbrains.kotlin:kotlin-gradle-plugin:1.9.24"
+        // AGP 9.5.3 + Gradle 9.6.1 + JDK 17. AGP 9 ships built-in Kotlin and
+        // depends on KGP 2.2.10 at runtime, so the standalone
+        // kotlin-gradle-plugin classpath is intentionally removed. AGP 9.5
+        // also enables optimized resource shrinking and strict full-mode keep
+        // rules by default, which is what Play's R8 memory recommendation asks
+        // for. compileSdk 36 is supported (AGP 9.5 handles up to API 37).
+        classpath 'com.android.tools.build:gradle:9.5.3'
     }
 }

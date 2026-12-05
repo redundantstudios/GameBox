@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  AGP 9 enables android.r8.optimizedResourceShrinking by default. Resources
+  loaded by a computed name through Resources.getIdentifier() are invisible to
+  the shrinker, so keep them explicitly:
+
+    - res/drawable/tile_*.png|jpg  (GameAdapter.tileArtId builds
+      "tile_<game-id>" at runtime)
+    - res/raw/notif_chime.ogg      (NotificationChannels builds the name at
+      runtime for the notification sound)
+
+  Without this, a release build could drop the 37 game tile images and the
+  notification chime, leaving blank tiles and a silent/default notification.
+-->
+<resources xmlns:tools="http://schemas.android.com/tools"
+    tools:keep="@drawable/tile_*,@raw/notif_chime" />
