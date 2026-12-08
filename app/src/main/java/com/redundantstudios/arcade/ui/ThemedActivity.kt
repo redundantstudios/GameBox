@@ -4,7 +4,6 @@ import android.app.Activity
 import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.Canvas
-import android.os.Build
 import android.os.Bundle
 import android.os.SystemClock
 import android.view.View
@@ -160,17 +159,15 @@ abstract class ThemedActivity : AppCompatActivity() {
            applyWindowInsets). It must run before super.onCreate(), because
            AppCompat creates the decor there.
 
-           API 35 IS SKIPPED ON PURPOSE. Android 15 already enforces
-           edge-to-edge for a target-35+ app, so the call is redundant there.
-           It is also the one version where the activity 1.8.0 helper still
-           runs the (now deprecated) Window.setStatusBarColor /
-           setNavigationBarColor path - 1.8.0 predates the API-35 implementation
-           that skips those setters. Calling it only below 35 keeps the
-           back-compatible opt-in and avoids touching the deprecated APIs on the
-           release that Play scans for them. */
-        if (Build.VERSION.SDK_INT < 35) {
-            enableEdgeToEdge()
-        }
+           THE CALL IS MADE ON EVERY API LEVEL, INCLUDING 35+. Skipping it on
+           Android 15 was wrong: the enforcement there is the platform's
+           behaviour, not the app's opt-in, and Play's recommendation is
+           explicitly about an app that only looks edge-to-edge on the newest
+           phones. activity-ktx 1.12.4 also has a dedicated API-35
+           implementation, so the old concern about the helper touching the
+           now-deprecated Window.setStatusBarColor / setNavigationBarColor
+           setters on 35 no longer applies. */
+        enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         // Screen-change motion is owned by one place: arm this screen's own
         // open/close animation, then dissolve its content in as soon as it has

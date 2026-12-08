@@ -20,6 +20,7 @@ import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.util.Log
 import androidx.activity.OnBackPressedCallback
+import androidx.activity.enableEdgeToEdge
 import androidx.appcompat.app.AppCompatActivity
 import com.redundantstudios.arcade.ads.AdMobManager
 import com.redundantstudios.arcade.ads.AdPolicy
@@ -375,6 +376,17 @@ class GameActivity : AppCompatActivity() {
            the window to the window manager and decides how much of the
            display the app may use. */
         GameWindow.applyCutoutMode(window)
+
+        /* Edge-to-edge on every API level, the same opt-in the shell screens
+           make (see ThemedActivity). A game then goes further and HIDES the
+           bars (GameWindow.goImmersive), but the window must already span the
+           display before the WebView is measured - otherwise the canvas is
+           laid out between the bars and the game shows a dead band on the
+           versions where edge-to-edge is not enforced. GameWindow.goEdgeToEdge
+           below repeats the decor-fit call; that is deliberate, because the
+           helper may be a no-op on the platform version while the explicit
+           call is what this app has verified on the cutout devices. */
+        enableEdgeToEdge()
 
         super.onCreate(savedInstanceState)
 

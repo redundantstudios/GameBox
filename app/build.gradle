@@ -147,6 +147,16 @@ dependencies {
     // this app (compileSdk 36, minSdk 24) and do not require a Kotlin 2.x
     // toolchain.
     implementation 'androidx.core:core-ktx:1.16.0'
+    /* EDGE-TO-EDGE, EXPLICITLY PINNED.
+       enableEdgeToEdge() is the call Play's Android 15 recommendation asks for,
+       and it has to run on every API level (see ThemedActivity). The version
+       matters: 1.8.0, which appcompat would otherwise resolve transitively,
+       still runs the deprecated Window.setStatusBarColor / setNavigationBarColor
+       path on API 35. 1.12.4 is the stable release that adds a dedicated
+       API-35 implementation which leaves those setters alone and paints the
+       3-button-navigation scrim itself. Keep this pin: downgrading it puts the
+       deprecated calls back into every Android 15 run. */
+    implementation 'androidx.activity:activity-ktx:1.12.4'
     implementation 'androidx.appcompat:appcompat:1.7.0'
     implementation 'com.google.android.material:material:1.14.0'
     implementation 'androidx.constraintlayout:constraintlayout:2.2.1'
