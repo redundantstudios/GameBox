@@ -25,12 +25,22 @@
         <item name="android:colorAccent">@color/studio_primary</item>
         <item name="colorControlActivated">@color/studio_primary</item>
         <item name="android:statusBarColor">@color/studio_background</item>
-        <item name="android:windowLightStatusBar">true</item>
+        <!-- The icon colour follows the palette through a BOOL, not a
+             values-night redefinition of this style. Night mode used to
+             declare its own `Theme.Shell` with a different parent, which
+             silently dropped everything else this theme sets - including the
+             cutout mode and the edge-to-edge opt-in - so dark-theme users got
+             the letterboxed, non-edge-to-edge window the light theme no longer
+             had. -->
+        <item name="android:windowLightStatusBar">@bool/light_status_bar</item>
     <item name="android:windowBackground">@color/studio_background</item>
     <item name="android:windowAnimationStyle">@style/NavWindowAnim</item>
-    <!-- And the same edge-to-edge promise the game screens make: the content
-         spans the whole display instead of being shrunk to fit inside it. -->
-    <item name="android:windowOptOutEdgeToEdgeEnforcement">false</item>
+    <!-- Edge-to-edge is opted into from code, on every API level:
+         ThemedActivity calls enableEdgeToEdge() before super.onCreate().
+         `windowOptOutEdgeToEdgeEnforcement` is deliberately NOT set: targetSdk
+         36 ignores it, and leaving an opt-out attribute in a released theme is
+         exactly what Play's "Edge-to-edge may not display for all users"
+         check looks for. -->
     </style>
 
     <!-- THE DISPLAY CUTOUT, ON THE SHELL'S OWN SCREENS TOO.
@@ -67,9 +77,9 @@
         <item name="android:windowBackground">@color/studio_background</item>
         <item name="android:backgroundDimEnabled">false</item>
         <!-- The window must draw its content across the whole display so the game
-             covers the status/navigation bar area. optOut=false keeps Android 15+
-             enforcing it rather than shrinking the content to fit. -->
-        <item name="android:windowOptOutEdgeToEdgeEnforcement">false</item>
+             covers the status/navigation bar area. GameActivity calls
+             enableEdgeToEdge() and then hides the bars itself
+             (GameWindow.goImmersive); the theme no longer declares an opt-out. -->
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>
         <item name="android:enforceStatusBarContrast">false</item>

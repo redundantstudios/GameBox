@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Status-bar icons are dark on the light shell palette. Values-night
+         flips this so the same Theme.Shell keeps all of its other attributes
+         (cutout mode, window background, edge-to-edge) in dark mode. -->
+    <bool name="light_status_bar">true</bool>
+</resources>
