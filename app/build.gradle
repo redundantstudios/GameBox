@@ -3,6 +3,11 @@ plugins {
     // AGP 9 compiles Kotlin itself (built-in Kotlin, KGP 2.2.10). Applying
     // org.jetbrains.kotlin.android here would conflict with the built-in Kotlin
     // extension and is rejected by AGP 9's new DSL.
+    //
+    // Reads app/google-services.json so Firebase Auth and App Check have their
+    // project configuration. This plugin does not enable billing or any paid
+    // service; the analytics backend itself lives in backend/cloudflare.
+    id 'com.google.gms.google-services'
 }
 
 android {
@@ -44,9 +49,25 @@ android {
 // 1.5.1 / 8 is the Android 9/10 launch-crash fix: the base shell theme
 // uses shortEdges and only values-v30 raises it to always. It also drops
 // optional chaining from Midnight Overdrive so old WebViews can parse it.
-versionCode = 8
-versionName = "1.5.1"
+// 1.5.2 / 9 adds the MANDATORY Play in-app update gate. From this build on,
+// a confirmed newer release blocks Home, games and ads until the update
+// installs. Builds 7 and 8 predate the gate and cannot be blocked by it.
+versionCode = 9
+versionName = "1.5.2"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+
+        /* CLOUDFLARE BACKEND ORIGIN (free plan; see backend/cloudflare/README.md).
+         *
+         * This is public configuration, not a secret, and it is intentionally
+         * NOT compiled in by default: with it blank the app keeps its local
+         * outbox and the hidden screen reports that the backend is not set up.
+         *
+         * Supply it at build time:
+         *   .\gradlew.bat :app:assembleRelease -PanalyticsBaseUrl=https://<worker>.<subdomain>.workers.dev
+         * or set the ANALYTICS_BASE_URL environment variable.
+         */
+        buildConfigField "String", "ANALYTICS_BASE_URL",
+                "\"${(project.findProperty('analyticsBaseUrl') ?: System.getenv('ANALYTICS_BASE_URL') ?: '').toString().trim()}\""
     }
 
     // Release signing.
@@ -179,4 +200,21 @@ implementation 'com.google.android.play:app-update:2.1.0'
     // discarded when the navigation commits, and it loses the race against a
     // game that builds its AudioContext during boot).
     implementation 'androidx.webkit:webkit:1.11.0'
+
+    /* ANALYTICS + HIDDEN ADMIN DASHBOARD (see backend/cloudflare/README.md).
+     *
+     * Firebase is used ONLY for identity on the free Spark plan:
+     *   - Auth  : the one shared admin account signs in;
+     *   - App Check : attests the app to the ingestion endpoint.
+     * No Firestore, no Cloud Functions, no Blaze. Telemetry, aggregation and
+     * dashboard reads go to the Cloudflare Worker + D1 backend.
+     *
+     * Versions are pinned rather than taken from the Firebase BOM so that a
+     * BOM bump cannot silently change the identity stack.
+     */
+    implementation 'com.google.firebase:firebase-auth:23.1.0'
+    implementation 'com.google.firebase:firebase-appcheck:18.0.0'
+    implementation 'com.google.firebase:firebase-appcheck-playintegrity:18.0.0'
+    implementation 'com.google.firebase:firebase-appcheck-debug:18.0.0'
+    implementation 'com.google.android.play:integrity:1.4.0'
 }

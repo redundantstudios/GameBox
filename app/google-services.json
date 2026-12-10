@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "940506414231",
+    "project_id": "redundant-studios-gamebox",
+    "storage_bucket": "redundant-studios-gamebox.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:940506414231:android:059fe68f814a588e0c7dd2",
+        "android_client_info": {
+          "package_name": "com.redundantstudios.arcade"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyA0F6dtqVzSruUYvv7DJza1Zzr0iyBNWys"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

@@ -1,0 +1,367 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  The mandatory update gate. Shown INSTEAD of Home, never over it, so no tile,
+  game or ad can be reached while the gate is closed.
+
+  Three mutually exclusive groups share one card:
+    gateCheckingGroup - a check is in flight
+    gateRequiredGroup - Play CONFIRMED a newer release; no dismiss exists
+    gateFailedGroup   - Play could not be asked; never claims an update exists
+-->
+<androidx.constraintlayout.widget.ConstraintLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:paddingTop="@dimen/standard_spacing"
+    android:paddingBottom="@dimen/standard_spacing">
+
+    <androidx.core.widget.NestedScrollView
+        android:id="@+id/gateScroll"
+        android:layout_width="0dp"
+        android:layout_height="0dp"
+        android:layout_marginStart="@dimen/screen_margin"
+        android:layout_marginEnd="@dimen/screen_margin"
+        android:clipToPadding="false"
+        android:fillViewport="true"
+        android:maxWidth="@dimen/content_max_width"
+        android:scrollbars="none"
+        app:layout_constraintBottom_toBottomOf="parent"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toTopOf="parent">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_horizontal"
+            android:orientation="vertical"
+            android:paddingTop="8dp"
+            android:paddingBottom="20dp">
+
+            <TextView
+                style="@style/SectionLabel"
+                android:layout_gravity="center_horizontal"
+                android:text="@string/update_gate_label" />
+
+            <com.redundantstudios.arcade.ui.ChunkyCardView
+                android:id="@+id/gateCard"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="2dp"
+                app:ccBorderColor="@color/studio_border_dark"
+                app:ccBorderWidth="3dp"
+                app:ccColor="@color/studio_surface"
+                app:ccCornerRadius="24dp"
+                app:ccShadowColor="@color/studio_border"
+                app:ccShadowOffset="6dp">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:paddingStart="22dp"
+                    android:paddingTop="26dp"
+                    android:paddingEnd="22dp"
+                    android:paddingBottom="24dp">
+
+                    <!-- ================= checking ================= -->
+                    <LinearLayout
+                        android:id="@+id/gateCheckingGroup"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:gravity="center_horizontal"
+                        android:orientation="vertical"
+                        android:paddingTop="8dp"
+                        android:paddingBottom="8dp">
+
+                        <ProgressBar
+                            android:layout_width="38dp"
+                            android:layout_height="38dp"
+                            android:indeterminate="true"
+                            android:indeterminateTint="@color/studio_primary" />
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="18dp"
+                            android:gravity="center"
+                            android:text="@string/update_checking_title"
+                            android:textColor="@color/studio_on_surface"
+                            android:textSize="20sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="6dp"
+                            android:gravity="center"
+                            android:text="@string/update_checking_message"
+                            android:textColor="@color/studio_border"
+                            android:textSize="14sp" />
+                    </LinearLayout>
+
+                    <!-- ================= confirmed update ================= -->
+                    <LinearLayout
+                        android:id="@+id/gateRequiredGroup"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical"
+                        android:visibility="gone">
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:letterSpacing="0.01"
+                            android:text="@string/update_required_title"
+                            android:textColor="@color/studio_on_surface"
+                            android:textSize="26sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="6dp"
+                            android:text="@string/update_required_subtitle"
+                            android:textColor="@color/studio_on_surface"
+                            android:textSize="16sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="14dp"
+                            android:lineSpacingExtra="4dp"
+                            android:text="@string/update_required_message"
+                            android:textColor="@color/studio_on_surface"
+                            android:textSize="14.5sp" />
+
+                        <View
+                            android:layout_width="match_parent"
+                            android:layout_height="1.5dp"
+                            android:layout_marginTop="18dp"
+                            android:layout_marginBottom="16dp"
+                            android:background="@color/studio_muted" />
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:orientation="horizontal">
+
+                            <TextView
+                                android:layout_width="24dp"
+                                android:layout_height="wrap_content"
+                                android:importantForAccessibility="no"
+                                android:text="&#10003;"
+                                android:textColor="@color/studio_success"
+                                android:textSize="16sp"
+                                android:textStyle="bold" />
+
+                            <TextView
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1"
+                                android:text="@string/update_required_reason_stability"
+                                android:textColor="@color/studio_on_surface"
+                                android:textSize="14sp" />
+                        </LinearLayout>
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="9dp"
+                            android:orientation="horizontal">
+
+                            <TextView
+                                android:layout_width="24dp"
+                                android:layout_height="wrap_content"
+                                android:importantForAccessibility="no"
+                                android:text="&#10003;"
+                                android:textColor="@color/studio_success"
+                                android:textSize="16sp"
+                                android:textStyle="bold" />
+
+                            <TextView
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1"
+                                android:text="@string/update_required_reason_compatibility"
+                                android:textColor="@color/studio_on_surface"
+                                android:textSize="14sp" />
+                        </LinearLayout>
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="9dp"
+                            android:orientation="horizontal">
+
+                            <TextView
+                                android:layout_width="24dp"
+                                android:layout_height="wrap_content"
+                                android:importantForAccessibility="no"
+                                android:text="&#10003;"
+                                android:textColor="@color/studio_success"
+                                android:textSize="16sp"
+                                android:textStyle="bold" />
+
+                            <TextView
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1"
+                                android:text="@string/update_required_reason_performance"
+                                android:textColor="@color/studio_on_surface"
+                                android:textSize="14sp" />
+                        </LinearLayout>
+
+                        <com.redundantstudios.arcade.ui.ChunkyCardView
+                            android:id="@+id/btnUpdateNow"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="24dp"
+                            android:clickable="true"
+                            android:contentDescription="@string/update_required_action"
+                            android:focusable="true"
+                            app:ccBorderColor="@color/brand_cta_border"
+                            app:ccBorderWidth="3.5dp"
+                            app:ccColor="@color/brand_cta_fill"
+                            app:ccCornerRadius="18dp"
+                            app:ccShadowColor="@color/brand_cta_shadow"
+                            app:ccShadowOffset="4dp">
+
+                            <TextView
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:gravity="center"
+                                android:letterSpacing="0.02"
+                                android:paddingStart="20dp"
+                                android:paddingTop="15dp"
+                                android:paddingEnd="20dp"
+                                android:paddingBottom="15dp"
+                                android:text="@string/update_required_action"
+                                android:textColor="@color/brand_cta_text"
+                                android:textSize="17sp"
+                                android:textStyle="bold" />
+                        </com.redundantstudios.arcade.ui.ChunkyCardView>
+
+                        <TextView
+                            android:id="@+id/gateStatus"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="12dp"
+                            android:gravity="center"
+                            android:textColor="@color/studio_border"
+                            android:textSize="12sp"
+                            android:visibility="gone"
+                            android:accessibilityLiveRegion="polite" />
+
+                        <!-- Escape hatch, revealed only if Play refuses to open
+                             the in-app flow (listing/account/device state we
+                             cannot fix). Same card language as the CTA, so the
+                             screen still looks like one design. -->
+                        <com.redundantstudios.arcade.ui.ChunkyCardView
+                            android:id="@+id/btnOpenPlayStore"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="12dp"
+                            android:clickable="true"
+                            android:contentDescription="@string/update_required_open_store"
+                            android:focusable="true"
+                            android:visibility="gone"
+                            app:ccBorderColor="@color/studio_border"
+                            app:ccBorderWidth="2dp"
+                            app:ccColor="@color/studio_surface"
+                            app:ccCornerRadius="18dp"
+                            app:ccShadowColor="@color/studio_muted"
+                            app:ccShadowOffset="3dp">
+
+                            <TextView
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:gravity="center"
+                                android:letterSpacing="0.02"
+                                android:paddingStart="20dp"
+                                android:paddingTop="13dp"
+                                android:paddingEnd="20dp"
+                                android:paddingBottom="13dp"
+                                android:text="@string/update_required_open_store"
+                                android:textColor="@color/studio_on_surface"
+                                android:textSize="15sp"
+                                android:textStyle="bold" />
+                        </com.redundantstudios.arcade.ui.ChunkyCardView>
+                    </LinearLayout>
+
+                    <!-- ================= check failed ================= -->
+                    <LinearLayout
+                        android:id="@+id/gateFailedGroup"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical"
+                        android:visibility="gone">
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:letterSpacing="0.01"
+                            android:text="@string/update_check_title"
+                            android:textColor="@color/studio_on_surface"
+                            android:textSize="23sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="14dp"
+                            android:lineSpacingExtra="4dp"
+                            android:text="@string/update_check_message"
+                            android:textColor="@color/studio_on_surface"
+                            android:textSize="14.5sp" />
+
+                        <com.redundantstudios.arcade.ui.ChunkyCardView
+                            android:id="@+id/btnRetryCheck"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="24dp"
+                            android:clickable="true"
+                            android:contentDescription="@string/update_check_action"
+                            android:focusable="true"
+                            app:ccBorderColor="@color/brand_cta_border"
+                            app:ccBorderWidth="3.5dp"
+                            app:ccColor="@color/brand_cta_fill"
+                            app:ccCornerRadius="18dp"
+                            app:ccShadowColor="@color/brand_cta_shadow"
+                            app:ccShadowOffset="4dp">
+
+                            <TextView
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:gravity="center"
+                                android:letterSpacing="0.02"
+                                android:paddingStart="20dp"
+                                android:paddingTop="15dp"
+                                android:paddingEnd="20dp"
+                                android:paddingBottom="15dp"
+                                android:text="@string/update_check_action"
+                                android:textColor="@color/brand_cta_text"
+                                android:textSize="17sp"
+                                android:textStyle="bold" />
+                        </com.redundantstudios.arcade.ui.ChunkyCardView>
+                    </LinearLayout>
+                </LinearLayout>
+            </com.redundantstudios.arcade.ui.ChunkyCardView>
+
+            <TextView
+                android:id="@+id/gateFooter"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="18dp"
+                android:gravity="center"
+                android:lineSpacingExtra="2dp"
+                android:text="@string/update_required_footer"
+                android:textColor="@color/studio_border"
+                android:textSize="12sp"
+                android:textStyle="bold"
+                android:visibility="gone" />
+        </LinearLayout>
+    </androidx.core.widget.NestedScrollView>
+
+</androidx.constraintlayout.widget.ConstraintLayout>

@@ -72,6 +72,28 @@
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|keyboard"
             android:theme="@style/Theme.Shell.Game" />
 
+        <!-- HIDDEN ADMIN SCREENS.
+             exported=false: no other app, adb or deep link can open them; the
+             only caller is the seven-tap footer gesture inside MainActivity.
+             excludeFromRecents keeps them out of the recents thumbnail, and
+             FLAG_SECURE is set at runtime so screenshots and the recents
+             preview are blank. They are the analytics sign-in and dashboard
+             described in firebase/README.md. -->
+        <activity
+            android:name=".admin.AdminLoginActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:launchMode="singleTask"
+            android:screenOrientation="portrait"
+            android:theme="@style/Theme.Shell" />
+        <activity
+            android:name=".admin.AdminDashboardActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:launchMode="singleTask"
+            android:screenOrientation="portrait"
+            android:theme="@style/Theme.Shell" />
+
         <!-- Fires when Play installs a new version, so the "update finished"
              notification reaches the player without them having to reopen the
              app first. The cold-start version comparison in UpdateCoordinator

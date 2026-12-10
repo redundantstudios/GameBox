@@ -26,6 +26,7 @@ import com.redundantstudios.arcade.ui.ModeActivity
 import com.redundantstudios.arcade.ui.ShellTransition
 import com.redundantstudios.arcade.ui.ThemedActivity
 import com.redundantstudios.arcade.updates.UpdateCoordinator
+import com.redundantstudios.arcade.updates.UpdateGate
 import com.redundantstudios.arcade.util.ManifestParser
 import com.redundantstudios.arcade.util.SettingsManager
 import java.util.concurrent.Executors
@@ -37,6 +38,29 @@ class MainActivity : ThemedActivity() {
 
     private var allGames: List<GameManifest> = emptyList()
     private var updateCoordinator: UpdateCoordinator? = null
+    private var updateGate: UpdateGate? = null
+
+    /**
+     * True only once the update gate has opened and Home has actually been
+     * inflated. Every normal feature hangs off this: before it flips, there is
+     * no game grid, no game launch, and no ad initialisation.
+     */
+    private var homeShown = false
+
+    /**
+     * An interrupted Play flow is resumed automatically, but only once per
+     * launch. If Play keeps reporting "in progress" while refusing to start,
+     * a retry loop must never spin the update dialog for ever.
+     */
+    private var autoResumeAttempted = false
+
+    /**
+     * Hidden entry state: taps on the Home footer, and whether this screen has
+     * already reported `home_view` (once per Activity = once per session).
+     */
+    private var footerTaps = 0
+    private var footerFirstTapAt = 0L
+    private var homeViewReported = false
 
     /**
      * Scans the catalogue off the UI thread. Reading 31 game files on the main
@@ -55,15 +79,64 @@ class MainActivity : ThemedActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         installSplashScreen()
         super.onCreate(savedInstanceState)
+
+        /* THE UPDATE GATE OWNS THE FIRST FRAME.
+           Home is deliberately not inflated yet: no tile, no game scan, no ad
+           SDK. Until the gate opens there is nothing here to click, and no
+           notification route is handled. */
+        setContentView(R.layout.activity_update_gate)
+        applyShellBackground()
+
+        // Registers the update ActivityResult launcher, so it must be built
+        // during onCreate rather than lazily.
+        updateCoordinator = UpdateCoordinator(this)
+        pendingRoute = intent?.getStringExtra(EXTRA_NOTIF_ROUTE)
+
+        val gate = UpdateGate(this)
+        updateGate = gate
+        gate.start(readDebugUpdateOverride(intent)) { result ->
+            onGateResult(result)
+        }
+    }
+
+    /**
+     * QA hook, debug builds only. Example:
+     * `adb shell am start -n com.redundantstudios.arcade/.MainActivity
+     *  --es update_override available`
+     *
+     * Accepted: mandatory (alias: available), optional, inprogress, error,
+     * notplay. `optional` proves an ordinary release opens Home; `mandatory`
+     * simulates a priority 4-5 release. Release builds ignore the extra (and
+     * [UpdateGate] checks again on its side).
+     */
+    private fun readDebugUpdateOverride(intent: Intent?): String? =
+        if (BuildConfig.DEBUG) intent?.getStringExtra(EXTRA_UPDATE_OVERRIDE) else null
+
+    private fun onGateResult(result: UpdateGate.Result) {
+        if (isFinishing || isDestroyed) return
+        when (result) {
+            UpdateGate.Result.Clear,
+            UpdateGate.Result.NotFromPlay -> showHome()
+
+            is UpdateGate.Result.Required -> showUpdateRequired(result.resuming)
+            UpdateGate.Result.Unreachable -> showCheckFailed()
+        }
+    }
+
+    /**
+     * The gate opened: only now does Home exist and normal functionality begin.
+     * Called once; later gate re-checks that report "up to date" arrive here
+     * only after a manual Play Store install and are idempotent.
+     */
+    private fun showHome() {
+        if (homeShown) return
+        homeShown = true
+
         setContentView(R.layout.activity_main)
         applyShellBackground()
 
         NotificationChannels.ensure(this)
-        // Registers the Play update ActivityResult launcher, so it has to be
-        // built during onCreate rather than lazily.
-        updateCoordinator = UpdateCoordinator(this)
         ReminderScheduler.schedule(this)
-        pendingRoute = intent?.getStringExtra(EXTRA_NOTIF_ROUTE)
 
         UMPConsentManager(this).gatherConsent {
             MobileAds.initialize(this) {}
@@ -139,19 +212,162 @@ class MainActivity : ThemedActivity() {
         bindHome()
         refreshGames()
 
-        // Update conversation, once the home screen exists: notice a
-        // completed upgrade, then offer a new one. Doing it here rather than
-        // in onResume means it cannot interrupt a game the player just left.
+        // Notice a completed upgrade once Home exists. Doing it here rather
+        // than in onResume means it cannot interrupt a game just left.
         /* Footer reads the real package version, not a hardcoded string. */
         findViewById<TextView>(R.id.footer)?.let {
             it.text = getString(R.string.footer_brand, BuildConfig.VERSION_NAME)
+            wireHiddenEntry(it)
         }
 
         updateCoordinator?.onHomeReady()
     }
 
+    /**
+     * Play CONFIRMED a newer release: this screen is the whole app until the
+     * update installs. There is no dismiss and no skip.
+     */
+    private fun showUpdateRequired(resuming: Boolean) {
+        if (homeShown) return
+        showGateGroup(GATE_REQUIRED)
+        findViewById<View>(R.id.gateFooter)?.visibility = View.VISIBLE
+
+        findViewById<View>(R.id.btnUpdateNow)?.setOnClickListener {
+            launchUpdateFlow()
+        }
+
+        // Revealed only if Play refuses to open the in-app flow.
+        hidePlayStoreFallback()
+        findViewById<View>(R.id.btnOpenPlayStore)?.setOnClickListener {
+            openPlayListing()
+        }
+
+        // Play was already downloading this update before the app was closed;
+        // pick the flow straight back up instead of stacking a second dialog.
+        // At most once per launch: a Play state that keeps saying "in progress"
+        // while refusing to start must not spin a loop.
+        if (resuming && !autoResumeAttempted) {
+            autoResumeAttempted = true
+            launchUpdateFlow()
+        }
+    }
+
+    /**
+     * Play could not be asked, and no update has been confirmed. This screen
+     * never claims an update is mandatory; it only offers Retry.
+     */
+    private fun showCheckFailed() {
+        if (homeShown) return
+        showGateGroup(GATE_FAILED)
+        findViewById<View>(R.id.gateFooter)?.visibility = View.GONE
+
+        findViewById<View>(R.id.btnRetryCheck)?.setOnClickListener {
+            setGateGroupChecking()
+            updateGate?.retry()
+        }
+    }
+
+    private fun setGateGroupChecking() {
+        showGateGroup(GATE_CHECKING)
+        findViewById<View>(R.id.gateFooter)?.visibility = View.GONE
+    }
+
+    private fun showGateGroup(group: Int) {
+        findViewById<View>(R.id.gateCheckingGroup)?.visibility =
+            if (group == GATE_CHECKING) View.VISIBLE else View.GONE
+        findViewById<View>(R.id.gateRequiredGroup)?.visibility =
+            if (group == GATE_REQUIRED) View.VISIBLE else View.GONE
+        findViewById<View>(R.id.gateFailedGroup)?.visibility =
+            if (group == GATE_FAILED) View.VISIBLE else View.GONE
+
+        if (group != GATE_REQUIRED) {
+            findViewById<View>(R.id.gateStatus)?.visibility = View.GONE
+        }
+    }
+
+    private fun launchUpdateFlow() {
+        val gate = updateGate ?: return
+        setUpdateBusy(true)
+        hidePlayStoreFallback()
+        gate.updateNow(
+            onFlowEnded = ended@{
+                if (homeShown || isFinishing || isDestroyed) return@ended
+                setUpdateBusy(false)
+                showGateStatus(R.string.update_required_retry_hint)
+            },
+            onLaunchFailed = failed@{
+                /* Play refused to open the flow at all - an account or device
+                   state we cannot fix from here. Keep the gate closed, but give
+                   the player a way out that is not "uninstall the app". */
+                if (homeShown || isFinishing || isDestroyed) return@failed
+                setUpdateBusy(false)
+                showPlayStoreFallback()
+            }
+        )
+    }
+
+    private fun showPlayStoreFallback() {
+        findViewById<View>(R.id.btnOpenPlayStore)?.visibility = View.VISIBLE
+    }
+
+    private fun hidePlayStoreFallback() {
+        findViewById<View>(R.id.btnOpenPlayStore)?.visibility = View.GONE
+    }
+
+    /**
+     * Open GameBox's Google Play listing. `market://` goes straight to the
+     * in-store page; the https form covers a device with no Play Store client.
+     * Neither is guaranteed on every build, so a failure returns quietly to the
+     * retry hint rather than crashing a screen the player cannot leave.
+     */
+    private fun openPlayListing() {
+        val http = Intent(
+            Intent.ACTION_VIEW,
+            android.net.Uri.parse("https://play.google.com/store/apps/details?id=$packageName")
+        )
+        try {
+            startActivity(
+                Intent(
+                    Intent.ACTION_VIEW,
+                    android.net.Uri.parse("market://details?id=$packageName")
+                )
+            )
+        } catch (e: android.content.ActivityNotFoundException) {
+            Log.w("MainActivity", "No store app for market://, trying https: ${e.message}")
+            try {
+                startActivity(http)
+            } catch (e2: android.content.ActivityNotFoundException) {
+                Log.w("MainActivity", "No app can open the listing: ${e2.message}")
+                showGateStatus(R.string.update_required_retry_hint)
+            }
+        }
+    }
+
+    private fun setUpdateBusy(busy: Boolean) {
+        val button = findViewById<View>(R.id.btnUpdateNow) ?: return
+        button.isEnabled = !busy
+        button.alpha = if (busy) 0.65f else 1f
+        if (busy) showGateStatus(R.string.update_required_opening)
+    }
+
+    private fun showGateStatus(textRes: Int) {
+        findViewById<TextView>(R.id.gateStatus)?.let {
+            it.setText(textRes)
+            it.visibility = View.VISIBLE
+        }
+    }
+
     override fun onResume() {
         super.onResume()
+
+        /* GATE CLOSED: nothing normal may run. A silent re-check is what opens
+           the app after a manual Play Store update, or after the player
+           connects to the network and taps Retry. */
+        if (!homeShown) {
+            updateGate?.onResume()
+            return
+        }
+
         // Re-scan in the background; the grid updates when it lands. This used
         // to read every game file on the main thread on every resume, so
         // returning from a game could stall the UI.
@@ -166,17 +382,53 @@ class MainActivity : ThemedActivity() {
         }
 
         maybeAskNotificationPermission()
-
-        // Install any flexible update that finished downloading, and resume a
-        // flow that was interrupted. The Play docs require this on every
-        // entry point, not just at launch.
-        updateCoordinator?.onResume()
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         pendingRoute = intent.getStringExtra(EXTRA_NOTIF_ROUTE)
         maybeHandlePendingRoute()
+    }
+
+    /**
+     * Hidden entry: seven taps on the footer within five seconds opens the
+     * private sign-in screen.
+     *
+     * It uses an OnTouchListener, NOT setOnClickListener, on purpose. A click
+     * listener marks the TextView clickable and TalkBack then announces
+     * "double-tap to activate" - a hint to every player. This way the footer
+     * looks, sounds and behaves exactly as it always has, and there is no
+     * button, icon, label or menu item anywhere in the normal UI.
+     *
+     * The gesture is only the doorway. The password, the `admin` claim and the
+     * server-side token check in the analytics Worker are the actual gate.
+     */
+    private fun wireHiddenEntry(footer: View) {
+        footer.setOnTouchListener { _, event ->
+            if (event.actionMasked == android.view.MotionEvent.ACTION_UP) {
+                val now = android.os.SystemClock.elapsedRealtime()
+                if (footerTaps == 0 || now - footerFirstTapAt > HIDDEN_ENTRY_WINDOW_MS) {
+                    footerTaps = 1
+                    footerFirstTapAt = now
+                } else {
+                    footerTaps++
+                }
+                if (footerTaps >= HIDDEN_ENTRY_TAPS) {
+                    footerTaps = 0
+                    startActivity(
+                        com.redundantstudios.arcade.admin.AdminLoginActivity.intent(this)
+                    )
+                    overridePendingTransition(0, 0)
+                }
+            }
+            true
+        }
+    }
+
+    override fun onStop() {
+        super.onStop()
+        // A half-finished gesture must not survive leaving Home.
+        footerTaps = 0
     }
 
     override fun onDestroy() {
@@ -210,6 +462,11 @@ class MainActivity : ThemedActivity() {
                     allGames = games
                     gamesLoaded = true
                     bindHome()
+                    if (!homeViewReported) {
+                        homeViewReported = true
+                        com.redundantstudios.arcade.analytics.AnalyticsRecorder
+                            .homeShown(this, games.size)
+                    }
                     checkForNewGames()
                     maybeHandlePendingRoute()
                 }
@@ -242,6 +499,7 @@ class MainActivity : ThemedActivity() {
                     Intent(this, GameActivity::class.java).apply {
                         putExtra("game_id", game.id)
                         putExtra("players_preselect", ModeActivity.NO_PRESELECT)
+                        putExtra("launch_source", "notification")
                     }
                 )
             }
@@ -315,6 +573,17 @@ class MainActivity : ThemedActivity() {
     }
     companion object {
         const val EXTRA_NOTIF_ROUTE = "notif_route"
+
+        /** QA-only debug hook; see [readDebugUpdateOverride]. */
+        private const val EXTRA_UPDATE_OVERRIDE = "update_override"
+
+        private const val GATE_CHECKING = 0
+        private const val GATE_REQUIRED = 1
+        private const val GATE_FAILED = 2
+
+        /** Hidden entry: this many taps on the footer, inside this window. */
+        private const val HIDDEN_ENTRY_TAPS = 7
+        private const val HIDDEN_ENTRY_WINDOW_MS = 5_000L
     }
 
     /** Keeps the All Games band, the grid and the empty state in sync. */

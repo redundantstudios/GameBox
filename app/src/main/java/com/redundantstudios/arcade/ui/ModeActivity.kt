@@ -32,6 +32,9 @@ class ModeActivity : ThemedActivity() {
 
     private val TAG = "ModeActivity"
 
+    /** Which page this is (all / 1p..5p / party); telemetry only. */
+    private var launchSource = "unknown"
+
     companion object {
         /** Player count of the mode tile the user tapped. */
         const val EXTRA_PLAYER_COUNT = "player_count"
@@ -299,6 +302,20 @@ class ModeActivity : ThemedActivity() {
             }
         }
         Log.d(TAG, "Showing ${orderedGames.size} games (allGames=$allGamesMode, players=$playerCount)")
+
+        /* Analytics: which page was browsed, and how many games it listed.
+           The mode is the PAGE (all / 1p..5p / party), not a game's own bucket. */
+        launchSource = when {
+            allGamesMode -> "all"
+            partyMode -> "party"
+            else -> "${playerCount}p"
+        }
+        try {
+            com.redundantstudios.arcade.analytics.AnalyticsRecorder
+                .modeShown(this, launchSource, orderedGames.size)
+        } catch (t: Throwable) {
+            Log.w(TAG, "mode analytics skipped: ${t.message}")
+        }
         Log.d(TAG, "Order: ${orderedGames.joinToString { it.id }}")
 
         val emptyState = findViewById<View>(R.id.emptyState)
@@ -398,6 +415,8 @@ class ModeActivity : ThemedActivity() {
     private fun launchGame(game: GameManifest, preselect: Int) {
         val intent = Intent(this, GameActivity::class.java).apply {
             putExtra("game_id", game.id)
+            // Telemetry only: which page the player launched from.
+            putExtra("launch_source", launchSource)
             if (preselect > 0) {
                 putExtra("mode", "pass")
                 putExtra("skill", "medium")

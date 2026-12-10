@@ -29,6 +29,18 @@ class ShellApp : Application() {
         super.onCreate()
         SettingsManager.init(this)
 
+        /* ANALYTICS / ADMIN BACKEND.
+         *
+         * Both calls are no-ops when google-services.json is absent: the app
+         * keeps a local outbox and the hidden admin screen says the backend is
+         * not configured. Neither is allowed to affect startup. */
+        try {
+            com.redundantstudios.arcade.analytics.AnalyticsBackend.initAppCheck(this)
+            com.redundantstudios.arcade.analytics.AnalyticsRecorder.init(this)
+        } catch (t: Throwable) {
+            Log.w("ShellApp", "analytics init skipped: ${t.message}")
+        }
+
         /* AUDIO AND THE AD CLOCK WAIT FOR THE FIRST SCREEN.
          *
          * `Application.onCreate()` runs on EVERY process start, including the
