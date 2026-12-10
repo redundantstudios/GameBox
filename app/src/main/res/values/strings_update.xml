@@ -16,10 +16,10 @@
    ===========================================================================
    WHERE EACH STRING APPEARS
    ===========================================================================
-   update_title              Update available popup, headline
-   update_body               Update available popup, paragraph
-   update_now                Update available popup, confirm button
-   update_later              Update available popup, dismiss button
+   update_title              LEGACY: the old optional "ask later" popup. No
+   update_body               longer shown anywhere - a confirmed update is now
+   update_now                enforced by the mandatory gate below. Kept only so
+   update_later              older resources keep compiling.
 
    update_done_title         Update finished popup, headline
    update_done_body          Update finished popup, paragraph
@@ -76,6 +76,35 @@
     <!-- ================= permission ask ================= -->
     <string name="notif_perm_title">Stay in the loop?</string>
     <string name="notif_perm_body">One gentle nudge a day when a new game lands, and a heads up when an update is ready. Nothing else.</string>
+
+    <!-- =====================================================================
+         MANDATORY UPDATE GATE (v9+)
+         Copy supplied by the director, 2026-12-08. This screen is not a
+         suggestion: when Play confirms a newer release exists, the only way
+         forward is Update Now. The check-failure copy must never imply that
+         an update is mandatory, because at that point it is unconfirmed.
+         ===================================================================== -->
+    <string name="update_gate_label">GameBox update</string>
+
+    <string name="update_required_title">Update Required</string>
+    <string name="update_required_subtitle">A new version of GameBox is available.</string>
+    <string name="update_required_message">We\'ve made important stability and compatibility improvements to GameBox, including fixes for issues that affected app startup and gameplay on some devices.\n\nTo ensure the best and most reliable experience, you must update GameBox before continuing.</string>
+    <string name="update_required_reason_stability">Important stability fixes</string>
+    <string name="update_required_reason_compatibility">Device compatibility improvements</string>
+    <string name="update_required_reason_performance">Bug fixes and performance refinements</string>
+    <string name="update_required_action">Update Now</string>
+    <string name="update_required_footer">Updating is required to continue playing GameBox.</string>
+    <string name="update_required_opening">Opening Google Play…</string>
+    <string name="update_required_retry_hint">The update didn\'t finish. Tap Update Now to try again.</string>
+    <!-- Escape hatch: shown only when Play refuses to open the in-app flow, so
+         a locked user can still reach the listing instead of being trapped. -->
+    <string name="update_required_open_store">Open Google Play</string>
+
+    <string name="update_check_title">Unable to Check for Updates</string>
+    <string name="update_check_message">We couldn\'t connect to Google Play to check for updates. Please check your internet connection and try again.</string>
+    <string name="update_check_action">Retry</string>
+    <string name="update_checking_title">Checking for updates</string>
+    <string name="update_checking_message">Just a moment…</string>
 
     <!-- =====================================================================
          THE TEN DAILY NOTIFICATIONS

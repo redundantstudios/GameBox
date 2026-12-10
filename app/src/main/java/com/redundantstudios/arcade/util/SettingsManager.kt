@@ -37,6 +37,7 @@ private const val KEY_LAST_SEEN_VERSION = "last_seen_version"
 private const val KEY_UPDATE_PROMPTED_VERSION = "update_prompted_version"
 private const val KEY_UPDATE_COMPLETED_SHOWN = "update_completed_shown"
 private const val KEY_UPDATE_NOTIFIED_VERSION = "update_notified_version"
+private const val KEY_UPDATE_REQUIRED_VERSION = "update_required_version"
 
 // Daily notification rotation
 private const val KEY_DAILY_MSG_INDEX = "daily_msg_index"
@@ -164,6 +165,22 @@ private const val KEY_DAILY_MSG_DAY = "daily_msg_day"
     var updateNotifiedVersion: Int
         get() = prefs.getInt(KEY_UPDATE_NOTIFIED_VERSION, 0)
         set(value) = prefs.edit().putInt(KEY_UPDATE_NOTIFIED_VERSION, value).apply()
+
+    /**
+     * The running versionCode for which Google Play CONFIRMED that a newer
+     * release exists, or 0 when nothing has been confirmed.
+     *
+     * Only ever written after a successful Play check - never guessed from a
+     * network error. It lets the gate stay closed on a later offline launch,
+     * because "we could not ask" is not the same as "there is no update".
+     *
+     * Compared against [com.redundantstudios.arcade.BuildConfig.VERSION_CODE]
+     * on read: once the app actually updates, the stored code no longer
+     * matches, so a stale flag can never block a newer build.
+     */
+    var updateRequiredForVersion: Int
+        get() = prefs.getInt(KEY_UPDATE_REQUIRED_VERSION, 0)
+        set(value) = prefs.edit().putInt(KEY_UPDATE_REQUIRED_VERSION, value).apply()
 
     // ------------------------------------------------------------------
     // Daily notification rotation

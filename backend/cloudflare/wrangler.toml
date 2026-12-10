@@ -1,0 +1,45 @@
+# Cloudflare Worker configuration - free plan.
+#
+# Nothing in this file enables billing, Durable Objects, R2, Workers Paid or
+# any paid Cloudflare product. D1 and Cron Triggers are used within the free
+# allotment documented in README.md.
+#
+# Deploy:
+#   npx wrangler d1 create gamebox-analytics     -> paste the id below
+#   npx wrangler d1 execute gamebox-analytics --remote --file=schema.sql
+#   npx wrangler secret put GOOGLE_SERVICE_ACCOUNT
+#   npx wrangler deploy
+
+name = "gamebox-analytics"
+main = "src/index.js"
+compatibility_date = "2026-11-01"
+workers_dev = true
+
+[[d1_databases]]
+binding = "DB"
+database_name = "gamebox-analytics"
+# REPLACE after `wrangler d1 create gamebox-analytics`.
+database_id = "44792b87-f738-4bba-bd8d-abfbaa91860b"
+
+[triggers]
+# Roll up today and the previous two days, then prune 90-day raw data.
+crons = ["*/15 * * * *"]
+
+[vars]
+ENVIRONMENT = "production"
+
+# Local integration tests only. auth.js ALSO requires the request host to be
+# localhost, so this cannot bypass checks on a deployed Worker even if left on.
+LOCAL_TEST_MODE = "false"
+
+# Address shown on the hidden sign-in screen. Configuration, not a secret.
+ADMIN_EMAIL = "redundantstudios79@gmail.com"
+
+# Public Firebase identifiers (not secrets; they ship in google-services.json).
+FIREBASE_PROJECT_NUMBER = "940506414231"
+FIREBASE_APP_ID = "1:940506414231:android:059fe68f814a588e0c7dd2"
+# Web API key used ONLY for Identity Toolkit ID-token lookups. Public by design.
+FIREBASE_API_KEY = "AIzaSyA0F6dtqVzSruUYvv7DJza1Zzr0iyBNWys"
+
+# GOOGLE_SERVICE_ACCOUNT is a SECRET (set with `wrangler secret put`), never
+# placed in this file. It needs the Firebase App Check API scope only.

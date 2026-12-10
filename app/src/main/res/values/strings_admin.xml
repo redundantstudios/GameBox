@@ -1,0 +1,76 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Strings for the hidden analytics screens.
+
+  These are only ever inflated by AdminLoginActivity / AdminDashboardActivity,
+  both of which are exported=false and reachable only through the seven-tap
+  gesture on the footer. None of these strings appears in normal GameBox UI.
+
+  Names are neutral on purpose: a string resource is trivially extractable from
+  any APK, so the screens are hidden by inaccessibility, not by naming. Real
+  protection is Firebase Auth + the admin claim + Firestore rules.
+-->
+<resources>
+
+    <string name="analytics_title">Analytics</string>
+    <string name="analytics_subtitle">GameBox · private</string>
+
+    <!-- Login -->
+    <string name="analytics_password_hint">Password</string>
+    <string name="analytics_sign_in">Sign in</string>
+    <string name="analytics_signing_in">Signing in…</string>
+    <string name="analytics_failed">Unable to sign in.</string>
+    <string name="analytics_not_configured">Analytics backend is not set up yet.</string>
+    <string name="analytics_local_preview">Preview this device\'s data (debug)</string>
+    <string name="analytics_local_note">Debug build, backend not configured. Numbers below come from this device\'s local outbox only.</string>
+
+    <!-- Dashboard actions -->
+    <string name="analytics_refresh">Refresh</string>
+    <string name="analytics_sign_out">Sign out</string>
+
+    <!-- Date filters -->
+    <string name="analytics_range_today">Today</string>
+    <string name="analytics_range_7">7 days</string>
+    <string name="analytics_range_30">30 days</string>
+    <string name="analytics_range_90">90 days</string>
+
+    <!-- Metric labels -->
+    <string name="analytics_active_installs">Active installations</string>
+    <string name="analytics_active_installs_hint">Anonymous install IDs, not people. Reinstalls and cleared data count again.</string>
+    <string name="analytics_new_installs">New</string>
+    <string name="analytics_returning_installs">Returning</string>
+    <string name="analytics_sessions">Sessions</string>
+    <string name="analytics_game_starts">Game starts</string>
+    <string name="analytics_games_per_session">Games / session</string>
+    <string name="analytics_avg_session">Avg session</string>
+    <string name="analytics_avg_game_time">Avg time in game</string>
+    <string name="analytics_engagement">Engagement</string>
+
+    <string name="analytics_top_games">Top games</string>
+    <string name="analytics_by_category">Game starts by category</string>
+    <string name="analytics_run_endings">How runs ended</string>
+    <string name="analytics_retention">Install retention</string>
+
+    <string name="analytics_ended_in_game">Ended in game menu</string>
+    <string name="analytics_ended_back">Ended with back</string>
+    <string name="analytics_unknown_ends">No end received</string>
+    <string name="analytics_completed">Completed</string>
+    <string name="analytics_completed_none">not measured yet</string>
+
+    <string name="analytics_d1">D1</string>
+    <string name="analytics_d7">D7</string>
+    <string name="analytics_d30">D30</string>
+
+    <string name="analytics_empty">No data for this period yet.</string>
+    <string name="analytics_loading">Loading…</string>
+    <string name="analytics_vitals_note">Crashes and ANRs: Play Console → Android Vitals (authoritative).</string>
+    <string name="analytics_local_badge">LOCAL · this device only</string>
+    <string name="analytics_cloud_badge">Cloud metrics</string>
+    <string name="analytics_updated">Updated %1$s</string>
+
+    <string name="analytics_no_games">No games played yet.</string>
+    <string name="analytics_no_retention">Not enough history yet.</string>
+    <string name="analytics_avg_daily">avg / day</string>
+    <string name="analytics_active_today">today</string>
+    <string name="analytics_installs_unit">installations</string>
+</resources>

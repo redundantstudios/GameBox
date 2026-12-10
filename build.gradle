@@ -11,5 +11,11 @@ buildscript {
         // rules by default, which is what Play's R8 memory recommendation asks
         // for. compileSdk 36 is supported (AGP 9.5 handles up to API 37).
         classpath 'com.android.tools.build:gradle:9.5.3'
+
+        // Reads app/google-services.json at build time. Google's plugin, not
+        // Firebase's paid services: Auth and App Check remain on the free
+        // Spark plan. Deliberately kept off the app classpath path so the
+        // plugin version is visible and pinned in one place.
+        classpath 'com.google.gms:google-services:4.4.4'
     }
 }

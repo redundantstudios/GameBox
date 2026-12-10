@@ -45,6 +45,25 @@ class GameActivity : AppCompatActivity() {
     private var bannerPlaceholder: View? = null
 
     /** Guards the exit: back twice must not run it twice. */
+    /**
+     * Analytics run guard.
+     *
+     * ONE game_end per game screen, no matter how many exit paths fire:
+     * NativeBridge.exitGame(), the triple-back exit, and onDestroy() all call
+     * endRun(), and only the first one wins (compareAndSet). [launchId] is the
+     * second line of defence: it is the dedupe key on the server, so even a
+     * duplicated batch cannot count the run twice.
+     *
+     * No completion claim is made here - a run is only "completed" when a game
+     * reports a result, and no game does yet.
+     */
+    private val runEndedAt = java.util.concurrent.atomic.AtomicReference<Long>(null)
+    private val analyticsLaunchId: String = java.util.UUID.randomUUID().toString()
+    private var analyticsStartedAt = 0L
+    private var analyticsGameId: String? = null
+    private var analyticsCategory: String = "unknown"
+    private var analyticsRunIndex = 0
+
     private var closing = false
 
     /** The window content: the game canvas lives in here. */
@@ -442,6 +461,29 @@ class GameActivity : AppCompatActivity() {
         // Lock portrait games before the activity is created, so a device that
         // was held sideways never shows a landscape first frame during entry.
         setupOrientation(manifestOrientation)
+
+        /* Analytics: ONE game_start per game screen. Duration is measured from
+           here (the screen opening) to endRun(), and is labelled "time in game"
+           because it includes the game's own menus. Players/mode/category are
+           attributes of the launch; the result of the run is NOT recorded. */
+        analyticsStartedAt = android.os.SystemClock.elapsedRealtime()
+        analyticsGameId = gameId
+        analyticsCategory = com.redundantstudios.arcade.analytics.EventCatalog
+            .categoryOf(currentGame)
+        try {
+            com.redundantstudios.arcade.analytics.AnalyticsRecorder.gameStarted(
+                this,
+                currentGame,
+                gameId,
+                intent.getStringExtra("mode"),
+                intent.getIntExtra("players", 0),
+                intent.getStringExtra("launch_source") ?: "unknown",
+                analyticsRunIndex,
+                analyticsLaunchId
+            )
+        } catch (t: Throwable) {
+            Log.w(TAG_TIME, "game_start telemetry skipped: ${t.message}")
+        }
 
         // The game fills this layout completely (no banner strip: see BANNERS ARE OFF).
 val rootLayout = LinearLayout(this).apply {
@@ -969,7 +1011,12 @@ val bannerEdge = currentGame?.bannerEdge
            "Play Again", so the Activity is never recreated and onGameOpened()
            never runs again - without this the shell still believed the first
            run's revive had been spent and refused the second run's. */
-        NativeBridgeContext.runHandler = { AdPolicy.onRunStarted() }
+        NativeBridgeContext.runHandler = {
+            AdPolicy.onRunStarted()
+            // A replay inside the same game screen is a new run; the end of
+            // this screen reports how many runs it held.
+            analyticsRunIndex++
+        }
 
         /* A game that changes its own background WHILE IT IS OPEN - Carrom has
            themes - tells the shell, and the banner strip follows. The strip is
@@ -1414,6 +1461,9 @@ val bannerEdge = currentGame?.bannerEdge
             webView.evaluateJavascript(JS_GAME_DESTROY, null)
             webView.stopLoading()
         }
+        // Backstop: a run that was never closed through the menu or the back
+        // escape still gets exactly one end row here (no-op if already closed).
+        endRun(com.redundantstudios.arcade.analytics.EventCatalog.EndReason.BACK)
         clearBridgeHandlers()
 
         // Everything else waits out the exit slide (see SURFACE_RELEASE_MS).
@@ -1492,7 +1542,7 @@ val bannerEdge = currentGame?.bannerEdge
         backPressCount = if (now - lastBackPressAt > 2500) 1 else backPressCount + 1
         lastBackPressAt = now
         if (backPressCount >= 3) {
-            exitGame()
+            exitGame(com.redundantstudios.arcade.analytics.EventCatalog.EndReason.BACK)
             return
         }
         try {
@@ -1509,12 +1559,43 @@ val bannerEdge = currentGame?.bannerEdge
      * A landscape game's display change back to portrait is the platform's own,
      * exactly as it was on the way in.
      */
-    private fun exitGame() {
+    private fun exitGame(
+        reason: com.redundantstudios.arcade.analytics.EventCatalog.EndReason =
+            com.redundantstudios.arcade.analytics.EventCatalog.EndReason.IN_GAME_MENU
+    ) {
         if (closing) return
         closing = true
+        endRun(reason)
         ShellTransition.closeGame(
             this, (currentGame?.orientation ?: "portrait").equals("landscape", ignoreCase = true)
         )
         finish()
+    }
+
+    /**
+     * Records the end of this game screen, at most once.
+     *
+     * Called from every exit path: the in-game menu (NativeBridge.exitGame),
+     * the triple-back escape, and onDestroy() as the backstop. The atomic
+     * compareAndSet makes the second and third callers no-ops, which is what
+     * stops `exitGame()` + `onDestroy()` producing two game_end rows.
+     */
+    private fun endRun(reason: com.redundantstudios.arcade.analytics.EventCatalog.EndReason) {
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (!runEndedAt.compareAndSet(null, now)) return
+        val id = analyticsGameId ?: return
+        try {
+            com.redundantstudios.arcade.analytics.AnalyticsRecorder.gameEnded(
+                this,
+                analyticsLaunchId,
+                id,
+                analyticsCategory,
+                analyticsRunIndex,
+                (now - analyticsStartedAt).coerceAtLeast(0L),
+                reason
+            )
+        } catch (t: Throwable) {
+            Log.w(TAG_TIME, "game_end telemetry skipped: ${t.message}")
+        }
     }
 }
