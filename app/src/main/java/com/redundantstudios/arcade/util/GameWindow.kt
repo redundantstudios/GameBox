@@ -160,7 +160,7 @@ object GameWindow {
      * hole (and under the status bar), which is what "full screen" has to
      * mean on a phone with a punch-hole.
      */
-    fun fitWindowToDisplay(window: Window, root: android.view.View? = null) {
+    fun fitWindowToDisplay(window: Window, @Suppress("UNUSED_PARAMETER") root: android.view.View? = null) {
         try {
             val ctx = window.context
             val wm = ctx.getSystemService(android.content.Context.WINDOW_SERVICE) as? android.view.WindowManager
@@ -176,86 +176,37 @@ object GameWindow {
             val lp = window.attributes
             lp.width = dw
             lp.height = dh
-            /* WHERE THE WINDOW LANDS IS PLATFORM-DEPENDENT, SO IT IS CORRECTED
-               AFTERWARDS RATHER THAN GUESSED HERE.
-               This used to be a fixed half-band shift (lp.x = -band/2), on the
-               reasoning that "the platform centres a window that is bigger
-               than its parent bounds, so the offset that puts the edge on the
-               screen is half the reserved strip". That is true on the OPPO
-               (ColorOS centres it) and FALSE on the ZTE, where the frame
-               landed exactly at lp.x:
-                   mAttrs={(-40,0)(1612x720) ... layoutInDisplayCutoutMode=always}
-               On the ZTE the half-band shift cost the game 40px of its LEFT
-               edge (the left-hand player's joystick ran off-screen) and left
-               the 40px at the other end of the display uncovered by the
-               window - the black band beside the game, with the right-hand
-               player's DASH button clipped in half by it.
+            /* THE WINDOW IS THE DISPLAY, SO IT SITS AT THE ORIGIN.
+               This used to guess (lp.x = -band/2) and then "correct" the guess
+               by measuring where the view landed and shifting the window by
+               -location. That correction was measured on a later layout pass
+               than the one it acted on, so every run acted on a STALE number
+               and the window walked further sideways each time the fit ran:
 
-               So the guess is kept as the starting point and the real
-               position is measured afterwards (see correctWindowOffset):
-               wherever the view landed, it is moved so its edge sits on the
-               display's edge. That is the whole point of the cutout
-               workaround - the game covers the screen - and it no longer
-               depends on what the platform does with an oversized window.
+                   fit before x=-173 -> guess -58
+                   measure loc=-115   -> shift by +115  -> x=57
+                   measure loc=-115   (stale)          -> shift by +115  -> x=172
+                   measure loc=230    -> shift by -230  -> x=-58   ...
 
-               The correction has to happen on EVERY fit, not once: the caller
-               runs this again after the first layout and after every
-               rotation, and each run puts the half-band guess back. So the
-               correction is called from here, and every path that fits the
-               window (this one and applyCutoutModeToView) ends with it. */
-            lp.x = -Math.round(bandW / 2f)
-            lp.y = -Math.round(bandH / 2f)
+               On the OPPO test phone a landscape game ended up with
+               mAttrs={(287,0)(2400x1080)}: a black band down the left of the
+               display, the right-hand edge of the game cropped off, and the
+               game's own buttons no longer under the finger that tapped them.
+               The location it measured was the DECOR's position - the status
+               bar inset - not the window origin, so no amount of shifting
+               could have fixed it.
+
+               A window that is exactly the display's size is in the right
+               place at 0,0, and FLAG_LAYOUT_NO_LIMITS (see applyCutoutMode)
+               stops the platform shrinking the frame back around the cutout.
+               Nothing else has to be guessed. */
+            lp.x = 0
+            lp.y = 0
             window.attributes = lp
             android.util.Log.i("GameJS", "[cutout] full display " + dw + "x" + dh +
                 " band=" + bandW + "x" + bandH + " at=" + lp.x + "," + lp.y)
-            if (root != null) correctWindowOffset(root)
         } catch (e: Throwable) {
             android.util.Log.i("GameJS", "[cutout] fit failed: " + e)
-        }
-    }
-
-    /**
-     * Put the view's edge on the display's edge, wherever the platform put it.
-     *
-     * The window is the size of the display, but an oversized window is not
-     * placed the same way on every ROM: the OPPO (ColorOS) centres one that
-     * is bigger than its parent bounds, the ZTE puts it exactly where lp.x
-     * says. A fixed offset can therefore only be right on one of them.
-     *
-     * So the position is MEASURED once the layout has happened
-     * (getLocationOnScreen) and the window is shifted by the difference.
-     * Where the platform already did the right thing, this is a no-op.
-     *
-     * Without it, one of the two devices always ends up with a band of the
-     * display that the app does not cover.
-     */
-    fun correctWindowOffset(root: android.view.View) {
-        try {
-            val wm = root.context.getSystemService(android.content.Context.WINDOW_SERVICE)
-                    as? android.view.WindowManager ?: return
-            root.post {
-                try {
-                    val loc = IntArray(2)
-                    root.getLocationOnScreen(loc)
-                    val dx = -loc[0]
-                    val dy = -loc[1]
-                    if (dx != 0 || dy != 0) {
-                        val lp = root.layoutParams as? WindowManager.LayoutParams
-                        if (lp != null) {
-                            lp.x += dx
-                            lp.y += dy
-                            wm.updateViewLayout(root, lp)
-                            android.util.Log.i("GameJS",
-                                "[cutout] corrected from " + loc[0] + "," + loc[1] +
-                                " by " + dx + "," + dy)
-                        }
-                    }
-                } catch (e: Throwable) {
-                    android.util.Log.i("GameJS", "[cutout] correction failed: " + e)
-                }
-            }
-        } catch (e: Throwable) {
-            android.util.Log.i("GameJS", "[cutout] correction failed: " + e)
         }
     }
 
