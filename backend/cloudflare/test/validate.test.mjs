@@ -63,11 +63,22 @@ test("rejects a batch mixing installations", () => {
   assert.match(result.reason, /mixed install_id/);
 });
 
-test("rejects implausible clock skew", () => {
+test("drops only the stale event and keeps the rest of the batch", () => {
+  const old = event({ ts_client: NOW - 49 * 3600 * 1000 });
+  const fresh = event({ event_id: "44444444-4444-4444-8444-444444444444" });
+  const result = validateBatch(batch([old, fresh]), NOW);
+  assert.equal(result.ok, true);
+  assert.equal(result.rejected, 1);
+  assert.equal(result.events.length, 1);
+  assert.equal(result.events[0].id, fresh.event_id);
+});
+
+test("acknowledges a batch whose only event has an implausible clock", () => {
   const old = event({ ts_client: NOW - 49 * 3600 * 1000 });
   const result = validateBatch(batch([old]), NOW);
-  assert.equal(result.ok, false);
-  assert.match(result.reason, /timestamp/);
+  assert.equal(result.ok, true);
+  assert.equal(result.events.length, 0);
+  assert.equal(result.rejected, 1);
 });
 
 test("rejects a game_end without a valid reason", () => {

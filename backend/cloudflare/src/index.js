@@ -48,31 +48,61 @@ async function bumpRate(env, bucket, minute, amount) {
   return Number(row?.count) || 0;
 }
 
+/**
+ * A rejected ingest is logged, because otherwise a broken client is
+ * indistinguishable from a client that never ran: the app only writes a
+ * logcat line, and the phone is not reachable from here. This is what would
+ * have surfaced the 1.5.2 "App Check not installed" outage in minutes.
+ */
+function ingestRejected(stage, reason, status, extraHeaders) {
+  console.warn("ingest rejected", { stage, status, reason });
+  return json({ error: reason }, status, extraHeaders);
+}
+
 async function handleIngest(request, env) {
   const appCheck = await verifyAppCheck(request, env);
-  if (!appCheck.ok) return json({ error: appCheck.reason }, appCheck.status);
+  if (!appCheck.ok) {
+    return ingestRejected("appcheck", appCheck.reason, appCheck.status);
+  }
 
   const length = Number(request.headers.get("content-length") || 0);
-  if (length > MAX_BODY_BYTES) return json({ error: "body too large" }, 413);
+  if (length > MAX_BODY_BYTES) {
+    return ingestRejected("body", "body too large", 413);
+  }
 
   let raw;
   try {
     raw = await request.text();
   } catch {
-    return json({ error: "unreadable body" }, 400);
+    return ingestRejected("body", "unreadable body", 400);
   }
-  if (raw.length > MAX_BODY_BYTES) return json({ error: "body too large" }, 413);
+  if (raw.length > MAX_BODY_BYTES) {
+    return ingestRejected("body", "body too large", 413);
+  }
 
   let data;
   try {
     data = JSON.parse(raw);
   } catch {
-    return json({ error: "invalid JSON" }, 400);
+    return ingestRejected("body", "invalid JSON", 400);
   }
 
   const now = Date.now();
   const checked = validateBatch(data, now);
-  if (!checked.ok) return json({ error: checked.reason }, 400);
+  if (!checked.ok) {
+    return ingestRejected("validate", checked.reason, 400);
+  }
+
+  // Every event in the batch had an implausible clock. Nothing to store, and
+  // the client should still clear them (they are acknowledged as rejected) so
+  // the outbox drains.
+  if (checked.events.length === 0) {
+    console.warn("ingest dropped stale events", {
+      stage: "timestamp",
+      rejected: checked.rejected,
+    });
+    return json({ accepted: 0, duplicates: 0, rejected: checked.rejected }, 200);
+  }
 
   const minute = Math.floor(now / 60000);
   const ip = request.headers.get("CF-Connecting-IP") || "";
@@ -92,7 +122,9 @@ async function handleIngest(request, env) {
     requestsThisMinute > LIMITS.requestsPerMinutePerInstall ||
     ipThisMinute > LIMITS.requestsPerMinutePerIp
   ) {
-    return json({ error: "rate limit exceeded" }, 429, { "Retry-After": "60" });
+    return ingestRejected("rate-limit", "rate limit exceeded", 429, {
+      "Retry-After": "60",
+    });
   }
 
   const day = checked.events[0].day;
@@ -120,10 +152,17 @@ async function handleIngest(request, env) {
 
   // One install row (first day is never overwritten) and one row for the day.
   // installs.first_day is the authoritative source; daily_install mirrors it.
+  // last_seen must move forward on every accepted batch: INSERT OR IGNORE left
+  // it frozen at the first upload, so the row could never show recent activity.
   statements.push(
     env.DB.prepare(
-      `INSERT OR IGNORE INTO installs (install_id, first_day, last_seen)
-       VALUES (?, ?, ?)`
+      `INSERT INTO installs (install_id, first_day, last_seen)
+       VALUES (?, ?, ?)
+       ON CONFLICT(install_id) DO UPDATE SET
+         last_seen = CASE
+           WHEN excluded.last_seen > installs.last_seen THEN excluded.last_seen
+           ELSE installs.last_seen
+         END`
     ).bind(checked.installId, day, now)
   );
   // After ensuring the install exists, add today's daily_install row with
@@ -151,7 +190,16 @@ async function handleIngest(request, env) {
   }
   const duplicates = checked.events.length - accepted;
 
-  return json({ accepted, duplicates, rejected: 0 }, 200);
+  if (checked.rejected > 0) {
+    // Old events from a long-offline phone are dropped individually so the
+    // outbox can drain; log the count so a backlog is visible in Worker Logs.
+    console.warn("ingest dropped stale events", {
+      stage: "timestamp",
+      rejected: checked.rejected,
+    });
+  }
+
+  return json({ accepted, duplicates, rejected: checked.rejected }, 200);
 }
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/;

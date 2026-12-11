@@ -26,6 +26,14 @@ export const CATEGORIES = new Set(["1p", "2p", "3p", "4p", "5p", "party", "unkno
 
 export const MAX_BATCH = 50;
 export const MAX_BODY_BYTES = 64 * 1024;
+/**
+ * How far an event's device clock may differ from the Worker's.
+ *
+ * Enforced PER EVENT, not per batch. Rejecting the whole batch meant one event
+ * older than this permanently wedged a device's outbox: the client only drops
+ * events after a 2xx, so every retry resent the same stale event and was
+ * rejected again, and everything queued behind it never left the phone.
+ */
 export const MAX_CLOCK_SKEW_MS = 48 * 3600 * 1000;
 
 /** Free-tier rate limits, per installation and per source IP. */
@@ -70,7 +78,11 @@ export function dayKey(ms) {
 /**
  * Validates one batch.
  *
- * @returns {{ok: true, installId: string, events: object[]} | {ok: false, reason: string}}
+ * Structural problems reject the whole batch (a partial batch is the one case
+ * where a retry could double-count). A bad per-event clock is the exception:
+ * only that event is dropped and counted in `rejected`.
+ *
+ * @returns {{ok: true, installId: string, events: object[], rejected: number} | {ok: false, reason: string}}
  */
 export function validateBatch(data, now) {
   if (!data || typeof data !== "object" || Array.isArray(data)) {
@@ -89,6 +101,7 @@ export function validateBatch(data, now) {
 
   const normalized = [];
   let installId = null;
+  let rejected = 0;
 
   for (const event of events) {
     if (!event || typeof event !== "object" || Array.isArray(event)) {
@@ -113,7 +126,11 @@ export function validateBatch(data, now) {
 
     const ts = event.ts_client;
     if (!isFiniteNumber(ts) || Math.abs(now - ts) > MAX_CLOCK_SKEW_MS) {
-      return { ok: false, reason: "implausible timestamp" };
+      // Skip only this event. A stale event (a phone that was offline for days)
+      // is dropped as acknowledged so the outbox can drain, while the rest of
+      // the batch is still stored.
+      rejected += 1;
+      continue;
     }
 
     const gameId = str(event.game_id);
@@ -179,5 +196,5 @@ export function validateBatch(data, now) {
     });
   }
 
-  return { ok: true, installId, events: normalized };
+  return { ok: true, installId, events: normalized, rejected };
 }

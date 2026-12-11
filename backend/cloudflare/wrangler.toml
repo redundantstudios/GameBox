@@ -25,6 +25,12 @@ database_id = "44792b87-f738-4bba-bd8d-abfbaa91860b"
 # Roll up today and the previous two days, then prune 90-day raw data.
 crons = ["*/15 * * * *"]
 
+# Worker Logs, free plan. Without this a rejected upload (App Check, rate
+# limit, validation) is invisible: the client only writes a local logcat line,
+# so a broken release build looks exactly like "nobody played the game".
+[observability]
+enabled = true
+
 [vars]
 ENVIRONMENT = "production"
 
