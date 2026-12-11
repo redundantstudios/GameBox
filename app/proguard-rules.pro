@@ -72,6 +72,28 @@
 # (InstantiationException). Keep the generated database classes whole.
 -keep class * extends androidx.room.RoomDatabase { *; }
 
+# ---- WorkManager input mergers ---------------------------------------
+# WorkManager stores the merger's class name in its database and rebuilds it
+# reflectively:
+#   Class.forName(name).getDeclaredConstructor().newInstance()
+# The default merger is androidx.work.OverwritingInputMerger, which nothing in
+# our source references directly, so strict full mode stripped its constructor
+# (and all of its methods). On a release device every upload then died with:
+#   E/WM-InputMerger: Trouble instantiating androidx.work.OverwritingInputMerger
+#   java.lang.NoSuchMethodException: ...OverwritingInputMerger.<init> []
+#   E/WM-WorkerWrapper: Could not create Input Merger ...
+# and the outbox was never drained, even once App Check was working.
+-keepnames class * extends androidx.work.InputMerger
+-keep class * extends androidx.work.InputMerger {
+    public <init>();
+}
+
+# Workers are rebuilt the same way, from the name stored in the database.
+-keepnames class * extends androidx.work.ListenableWorker
+-keep class * extends androidx.work.ListenableWorker {
+    public <init>(android.content.Context, androidx.work.WorkerParameters);
+}
+
 # ---- WebView glue ----------------------------------------------------
 # Games run in a WebView and are the app's real content; do not let the
 # shrinker rewrite the bridge object or strip settings plumbing.
