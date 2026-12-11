@@ -52,8 +52,12 @@ android {
 // 1.5.2 / 9 adds the MANDATORY Play in-app update gate. From this build on,
 // a confirmed newer release blocks Home, games and ads until the update
 // installs. Builds 7 and 8 predate the gate and cannot be blocked by it.
-versionCode = 9
-versionName = "1.5.2"
+// 1.5.3 / 10 is the analytics fix: R8 had stripped the no-arg constructors of
+// Firebase's ComponentRegistrars (no App Check provider, so no token) and of
+// WorkManager's InputMerger (the upload worker could not be built at all).
+// Play rejects a re-upload of 9, so the verification build gets a new code.
+versionCode = 10
+versionName = "1.5.3"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
         /* CLOUDFLARE BACKEND ORIGIN (free plan; see backend/cloudflare/README.md).
