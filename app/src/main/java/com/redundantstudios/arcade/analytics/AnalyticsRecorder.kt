@@ -23,9 +23,6 @@ object AnalyticsRecorder {
 
     private const val TAG = "Analytics"
 
-    /** Flush early once this many events are waiting (still batched to 50). */
-    private const val FLUSH_THRESHOLD = 20
-
     private var appContext: Context? = null
 
     fun init(context: Context) {
@@ -148,9 +145,17 @@ object AnalyticsRecorder {
             fill(payload)
 
             val pending = EventQueue.append(context, payload.toString())
-            if (pending >= FLUSH_THRESHOLD) {
-                UploadScheduler.schedule(context)
+            if (pending <= 0) {
+                // -1 means the disk write failed; the event is gone.
+                Log.w(TAG, "append failed; event dropped (name=$name)")
+                return
             }
+            Log.i(TAG, "event queued name=$name pending=$pending")
+            // Every queued event asks for an upload. The scheduler coalesces
+            // into the single unique "analytics-upload" work, so this cannot
+            // stack workers - and a queue of 1-19 events is no longer stranded
+            // until the user happens to background the app.
+            UploadScheduler.schedule(context)
         } catch (t: Throwable) {
             Log.w(TAG, "emit($name) failed: ${t.message}")
         }

@@ -160,7 +160,7 @@ object GameWindow {
      * hole (and under the status bar), which is what "full screen" has to
      * mean on a phone with a punch-hole.
      */
-    fun fitWindowToDisplay(window: Window, root: android.view.View? = null) {
+    fun fitWindowToDisplay(window: Window, root: View? = null) {
         try {
             val ctx = window.context
             val wm = ctx.getSystemService(android.content.Context.WINDOW_SERVICE) as? android.view.WindowManager
@@ -176,86 +176,117 @@ object GameWindow {
             val lp = window.attributes
             lp.width = dw
             lp.height = dh
-            /* WHERE THE WINDOW LANDS IS PLATFORM-DEPENDENT, SO IT IS CORRECTED
-               AFTERWARDS RATHER THAN GUESSED HERE.
-               This used to be a fixed half-band shift (lp.x = -band/2), on the
-               reasoning that "the platform centres a window that is bigger
-               than its parent bounds, so the offset that puts the edge on the
-               screen is half the reserved strip". That is true on the OPPO
-               (ColorOS centres it) and FALSE on the ZTE, where the frame
-               landed exactly at lp.x:
-                   mAttrs={(-40,0)(1612x720) ... layoutInDisplayCutoutMode=always}
-               On the ZTE the half-band shift cost the game 40px of its LEFT
-               edge (the left-hand player's joystick ran off-screen) and left
-               the 40px at the other end of the display uncovered by the
-               window - the black band beside the game, with the right-hand
-               player's DASH button clipped in half by it.
+            /* THE WINDOW IS THE DISPLAY, SO IT MUST LAND AT THE DISPLAY
+               ORIGIN. Which offset achieves that depends on the ROM, and there
+               is no API that tells us which behaviour we will get:
 
-               So the guess is kept as the starting point and the real
-               position is measured afterwards (see correctWindowOffset):
-               wherever the view landed, it is moved so its edge sits on the
-               display's edge. That is the whole point of the cutout
-               workaround - the game covers the screen - and it no longer
-               depends on what the platform does with an oversized window.
+                 * A ROM that HONOURS layoutInDisplayCutoutMode=always (and
+                   FLAG_LAYOUT_NO_LIMITS) measures the window straight to the
+                   display: the frame is exactly lp.x/lp.y, so the offset must
+                   be 0. (The ZTE in f4e2605: mAttrs={(-40,0)(1612x720)}.)
 
-               The correction has to happen on EVERY fit, not once: the caller
-               runs this again after the first layout and after every
-               rotation, and each run puts the half-band guess back. So the
-               correction is called from here, and every path that fits the
-               window (this one and applyCutoutModeToView) ends with it. */
-            lp.x = -Math.round(bandW / 2f)
-            lp.y = -Math.round(bandH / 2f)
+                 * A ROM that resets the cutout mode back to default - ColorOS
+                   does this on every push, the log says "adjustWindowParamsLw:
+                   com.redundantstudios.arcade, setting cutoutMode: default" -
+                   makes the window's parent the app bounds (display minus the
+                   reserved band) and CENTRES a window that is bigger than it:
+                   parent [0,115][1080,2400] -> frame [0,58][1080,2458]. The
+                   game then sits 58px down with the top band uncovered and the
+                   bottom 58px cropped - the regression this release fixes.
+
+               So the band/2 offset (the one that centres back) is applied
+               first, and then VERIFIED ONCE per geometry by measuring where
+               the root actually landed; a ROM of the first kind is corrected
+               to 0. The result is cached, so no later fit re-measures and the
+               window cannot walk - the bug that made the old
+               correctWindowOffset shift the window further on every fit was
+               acting on a stale measurement, over and over. */
+            val geometry = Geometry(dw, dh, bandW, bandH)
+            val baseX = -Math.round(bandW / 2f)
+            val baseY = -Math.round(bandH / 2f)
+            val settled = settledOrigin[geometry]
+            lp.x = settled?.first ?: baseX
+            lp.y = settled?.second ?: baseY
             window.attributes = lp
             android.util.Log.i("GameJS", "[cutout] full display " + dw + "x" + dh +
                 " band=" + bandW + "x" + bandH + " at=" + lp.x + "," + lp.y)
-            if (root != null) correctWindowOffset(root)
+            if (root != null && settled == null && (bandW > 0 || bandH > 0)) {
+                verifyOriginOnce(window, root, geometry, baseX, baseY, bandW, bandH)
+            }
         } catch (e: Throwable) {
             android.util.Log.i("GameJS", "[cutout] fit failed: " + e)
         }
     }
 
+    /** Display size + reserved band: the key for [settledOrigin]. */
+    private data class Geometry(val w: Int, val h: Int, val bandW: Int, val bandH: Int)
+
+    /** Offsets already proven to put the window at the display origin, per geometry. */
+    private val settledOrigin = HashMap<Geometry, Pair<Int, Int>>()
+
+    /** Geometries with a verification pass in flight (never two at once). */
+    private val verifying = HashSet<Geometry>()
+
     /**
-     * Put the view's edge on the display's edge, wherever the platform put it.
+     * Measure, ONCE, where the fit actually put the root, and if that is not the
+     * display origin within the reserved band, move the window by exactly that
+     * much and remember the result.
      *
-     * The window is the size of the display, but an oversized window is not
-     * placed the same way on every ROM: the OPPO (ColorOS) centres one that
-     * is bigger than its parent bounds, the ZTE puts it exactly where lp.x
-     * says. A fixed offset can therefore only be right on one of them.
-     *
-     * So the position is MEASURED once the layout has happened
-     * (getLocationOnScreen) and the window is shifted by the difference.
-     * Where the platform already did the right thing, this is a no-op.
-     *
-     * Without it, one of the two devices always ends up with a band of the
-     * display that the app does not cover.
+     * The listener is registered after the attributes change, so it runs on the
+     * layout pass that applies it - the frame it reads is the new one, not a
+     * stale one. It removes itself before acting and the outcome is cached, so
+     * this happens at most once per geometry: no repeated correction, and
+     * therefore no walk.
      */
-    fun correctWindowOffset(root: android.view.View) {
+    private fun verifyOriginOnce(
+        window: Window,
+        root: View,
+        geometry: Geometry,
+        baseX: Int,
+        baseY: Int,
+        bandW: Int,
+        bandH: Int
+    ) {
+        if (!verifying.add(geometry)) return
         try {
-            val wm = root.context.getSystemService(android.content.Context.WINDOW_SERVICE)
-                    as? android.view.WindowManager ?: return
-            root.post {
-                try {
-                    val loc = IntArray(2)
-                    root.getLocationOnScreen(loc)
-                    val dx = -loc[0]
-                    val dy = -loc[1]
-                    if (dx != 0 || dy != 0) {
-                        val lp = root.layoutParams as? WindowManager.LayoutParams
-                        if (lp != null) {
-                            lp.x += dx
-                            lp.y += dy
-                            wm.updateViewLayout(root, lp)
+            val observer = root.viewTreeObserver
+            if (!observer.isAlive) {
+                verifying.remove(geometry)
+                settledOrigin[geometry] = baseX to baseY
+                return
+            }
+            observer.addOnGlobalLayoutListener(
+                object : android.view.ViewTreeObserver.OnGlobalLayoutListener {
+                    override fun onGlobalLayout() {
+                        val live = root.viewTreeObserver
+                        if (live.isAlive) live.removeOnGlobalLayoutListener(this)
+                        verifying.remove(geometry)
+                        try {
+                            val loc = IntArray(2)
+                            root.getLocationOnScreen(loc)
+                            // Only trust a reading inside the reserved band: a
+                            // window animation can put the view anywhere, and a
+                            // wild number must never be cached as "correct".
+                            val x = if (bandW > 0 && Math.abs(loc[0]) <= bandW + 4) baseX - loc[0] else baseX
+                            val y = if (bandH > 0 && Math.abs(loc[1]) <= bandH + 4) baseY - loc[1] else baseY
+                            settledOrigin[geometry] = x to y
+                            if (x == baseX && y == baseY) return
+                            val lp = window.attributes
+                            lp.x = x
+                            lp.y = y
+                            window.attributes = lp
                             android.util.Log.i("GameJS",
-                                "[cutout] corrected from " + loc[0] + "," + loc[1] +
-                                " by " + dx + "," + dy)
+                                "[cutout] origin verified: view at " + loc[0] + "," + loc[1] +
+                                    " -> window at " + x + "," + y)
+                        } catch (t: Throwable) {
+                            android.util.Log.i("GameJS", "[cutout] origin check failed: " + t)
                         }
                     }
-                } catch (e: Throwable) {
-                    android.util.Log.i("GameJS", "[cutout] correction failed: " + e)
                 }
-            }
-        } catch (e: Throwable) {
-            android.util.Log.i("GameJS", "[cutout] correction failed: " + e)
+            )
+        } catch (t: Throwable) {
+            verifying.remove(geometry)
+            android.util.Log.i("GameJS", "[cutout] origin listener failed: " + t)
         }
     }
 

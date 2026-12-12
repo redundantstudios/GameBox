@@ -13,8 +13,12 @@ import { testEnv } from "./support/fake-d1.mjs";
 
 const INSTALL = "22222222-2222-4222-8222-222222222222";
 const SESSION = "33333333-3333-4333-8333-333333333333";
-const DAY = "2026-12-09";
-const NOW = Date.parse(`${DAY}T10:00:00.000Z`);
+// The Worker stamps ts_server with the real clock and validates |now - ts_client|
+// against a 48 h window, so tests must speak in real time too. NOW is fixed for
+// the whole file (one minute in the past) and DAY is derived from it.
+const NOW = Date.now() - 60_000;
+const DAY = new Date(NOW).toISOString().slice(0, 10);
+const NEXT_DAY = new Date(NOW + 86_400_000).toISOString().slice(0, 10);
 
 function event(id, name, overrides = {}) {
   return {
@@ -160,7 +164,7 @@ test("a second installation on a later day is new, the first returns", async () 
   await ingest({ schema: 1, events: [START] }, env);
   await rollupDay(env, DAY);
 
-  const later = Date.parse("2026-12-10T09:00:00.000Z");
+  const later = NOW + 86_400_000;
   const other = "66666666-6666-4666-8666-666666666666";
   await ingest(
     {
@@ -183,10 +187,10 @@ test("a second installation on a later day is new, the first returns", async () 
     },
     env
   );
-  await rollupDay(env, "2026-12-10");
+  await rollupDay(env, NEXT_DAY);
 
-  const days = (await (await metrics(env, DAY, "2026-12-10")).json()).days;
-  const second = days.find((d) => d.day === "2026-12-10");
+  const days = (await (await metrics(env, DAY, NEXT_DAY)).json()).days;
+  const second = days.find((d) => d.day === NEXT_DAY);
   assert.equal(second.activeInstalls, 2);
   assert.equal(second.newInstalls, 1);
   assert.equal(second.returningInstalls, 1);
@@ -209,7 +213,6 @@ test("invalid payloads are rejected before touching storage", async () => {
   const cases = [
     [{ schema: 2, events: [START] }, /schema/],
     [{ schema: 1, events: [{ ...START, name: "purchase" }] }, /unknown event/],
-    [{ schema: 1, events: [{ ...START, ts_client: NOW - 72 * 3600 * 1000 }] }, /timestamp/],
     [{ schema: 1, events: [{ ...START, game_id: "" }] }, /game_id/],
     [{ schema: 1, events: [{ ...END, name: "game_end", end_reason: "quit" }] }, /end_reason/],
   ];
@@ -224,11 +227,104 @@ test("invalid payloads are rejected before touching storage", async () => {
   assert.equal(count.n, 0);
 });
 
+test("a stale event no longer wedges the outbox: it is dropped, the rest stored", async () => {
+  const env = testEnv();
+  const stale = { ...START, ts_client: NOW - 72 * 3600 * 1000 };
+  const fresh = event("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", "home_view");
+
+  const response = await ingest({ schema: 1, events: [stale, fresh] }, env);
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), { accepted: 1, duplicates: 0, rejected: 1 });
+
+  const count = await env.DB.prepare("SELECT COUNT(*) AS n FROM events").first();
+  assert.equal(count.n, 1);
+
+  // A batch of nothing but stale events is still acknowledged, so the client
+  // clears them instead of retrying them forever.
+  const onlyStale = await ingest(
+    {
+      schema: 1,
+      events: [
+        {
+          ...START,
+          event_id: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+          ts_client: NOW - 72 * 3600 * 1000,
+        },
+      ],
+    },
+    env
+  );
+  assert.equal(onlyStale.status, 200);
+  assert.deepEqual(await onlyStale.json(), { accepted: 0, duplicates: 0, rejected: 1 });
+  const after = await env.DB.prepare("SELECT COUNT(*) AS n FROM events").first();
+  assert.equal(after.n, 1);
+});
+
+test("installs.last_seen advances on every accepted batch", async () => {
+  const env = testEnv();
+  await ingest({ schema: 1, events: [START] }, env);
+  const first = await env.DB.prepare(
+    "SELECT first_day, last_seen FROM installs WHERE install_id = ?"
+  ).bind(INSTALL).first();
+
+  const later = event("cccccccc-cccc-4ccc-8ccc-cccccccccccc", "home_view", {
+    ts_client: NOW + 60_000,
+  });
+  // Let the wall clock move so the second batch's ts_server is strictly later.
+  await new Promise((resolve) => setTimeout(resolve, 15));
+  await ingest({ schema: 1, events: [later] }, env);
+  const second = await env.DB.prepare(
+    "SELECT first_day, last_seen FROM installs WHERE install_id = ?"
+  ).bind(INSTALL).first();
+
+  assert.equal(second.first_day, first.first_day);
+  assert.ok(second.last_seen > first.last_seen, "last_seen must move forward");
+});
+
 test("metrics range is validated", async () => {
   const env = testEnv();
   assert.equal((await metrics(env, "2026-12-09", "2026-12-01")).status, 400);
   assert.equal((await metrics(env, "yesterday", "today")).status, 400);
   assert.equal((await metrics(env, "2020-01-01", "2026-12-09")).status, 400);
+});
+
+test("ingest accepts game events for every shipped short game id, and rollups show them", async () => {
+  const env = testEnv();
+  const short = ["chess", "ludo", "kiro", "ember", "mimic", "orrery", "carroms", "root-io"];
+
+  for (let i = 0; i < short.length; i += 1) {
+    const id = `dddddddd-dddd-4ddd-8ddd-${String(i).padStart(12, "0")}`;
+    const launch = `eeeeeeee-eeee-4eee-8eee-${String(i).padStart(12, "0")}`;
+    const start = event(id, "game_start", { game_id: short[i], players: 1 });
+    const end = event(`ffffffff-ffff-4fff-8fff-${String(i).padStart(12, "0")}`, "game_end", {
+      game_id: short[i],
+      launch_id: launch,
+      players: 1,
+      end_reason: "back",
+      duration_ms: 5000,
+    });
+
+    const response = await ingest({ schema: 1, events: [start, end] }, env);
+    assert.equal(response.status, 200, `${short[i]} must not be rejected`);
+    assert.deepEqual(await response.json(), { accepted: 2, duplicates: 0, rejected: 0 });
+  }
+
+  const stored = await env.DB.prepare(
+    "SELECT game_id, COUNT(*) AS n FROM events WHERE name = 'game_start' GROUP BY game_id ORDER BY game_id"
+  ).all();
+  assert.deepEqual(
+    stored.results.map((row) => row.game_id),
+    [...short].sort()
+  );
+
+  await worker.scheduled({}, env);
+  const day = (await (await metrics(env)).json()).days[0];
+  assert.equal(day.gameStarts, 8);
+  assert.equal(day.endedBack, 8);
+  for (const gameId of short) {
+    assert.equal(day.games[gameId].starts, 1, `${gameId} must appear in the rollup`);
+    assert.equal(day.games[gameId].totalMs, 5000);
+  }
 });
 
 test("old raw events are pruned by the scheduled cleanup", async () => {

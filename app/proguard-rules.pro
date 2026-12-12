@@ -72,6 +72,28 @@
 # (InstantiationException). Keep the generated database classes whole.
 -keep class * extends androidx.room.RoomDatabase { *; }
 
+# ---- WorkManager input mergers ---------------------------------------
+# WorkManager stores the merger's class name in its database and rebuilds it
+# reflectively:
+#   Class.forName(name).getDeclaredConstructor().newInstance()
+# The default merger is androidx.work.OverwritingInputMerger, which nothing in
+# our source references directly, so strict full mode stripped its constructor
+# (and all of its methods). On a release device every upload then died with:
+#   E/WM-InputMerger: Trouble instantiating androidx.work.OverwritingInputMerger
+#   java.lang.NoSuchMethodException: ...OverwritingInputMerger.<init> []
+#   E/WM-WorkerWrapper: Could not create Input Merger ...
+# and the outbox was never drained, even once App Check was working.
+-keepnames class * extends androidx.work.InputMerger
+-keep class * extends androidx.work.InputMerger {
+    public <init>();
+}
+
+# Workers are rebuilt the same way, from the name stored in the database.
+-keepnames class * extends androidx.work.ListenableWorker
+-keep class * extends androidx.work.ListenableWorker {
+    public <init>(android.content.Context, androidx.work.WorkerParameters);
+}
+
 # ---- WebView glue ----------------------------------------------------
 # Games run in a WebView and are the app's real content; do not let the
 # shrinker rewrite the bridge object or strip settings plumbing.
@@ -93,6 +115,26 @@
 -keep class com.google.android.gms.ads.** { *; }
 -keep interface com.google.android.gms.ads.** { *; }
 -dontwarn com.google.android.gms.**
+
+# ---- Firebase components (Auth + App Check) ----------------------------
+# Firebase discovers every ComponentRegistrar by name from the merged
+# manifest's component metadata and instantiates it reflectively:
+#   Class.forName(name).getDeclaredConstructor().newInstance()
+# AGP 9 enables android.r8.strictFullModeForKeepRules, so `-keep class X`
+# does NOT keep X's no-arg constructor. In the 1.5.2 release R8 deleted the
+# constructors of all four App Check registrars, Firebase logged
+#   "Could not instantiate ...FirebaseAppCheckPlayIntegrityRegistrar"
+#   "Caused by: NoSuchMethodException: <init> []"
+# and AnalyticsBackend.initAppCheck() failed with "App Check not installed".
+# No token could ever be minted, so every ingest returned 401 locally and no
+# release installation could reach the backend. The classes are also looked
+# up by name, so keep the names too.
+-keepnames class * implements com.google.firebase.components.ComponentRegistrar
+-keepclassmembers class * implements com.google.firebase.components.ComponentRegistrar {
+    public <init>();
+}
+-keep class com.google.firebase.components.** { *; }
+-keep class com.google.firebase.appcheck.** { *; }
 
 # ---- diagnostics ------------------------------------------------------
 # Keep line numbers so a Play Console crash report maps back to source,
