@@ -288,6 +288,45 @@ test("metrics range is validated", async () => {
   assert.equal((await metrics(env, "2020-01-01", "2026-12-09")).status, 400);
 });
 
+test("ingest accepts game events for every shipped short game id, and rollups show them", async () => {
+  const env = testEnv();
+  const short = ["chess", "ludo", "kiro", "ember", "mimic", "orrery", "carroms", "root-io"];
+
+  for (let i = 0; i < short.length; i += 1) {
+    const id = `dddddddd-dddd-4ddd-8ddd-${String(i).padStart(12, "0")}`;
+    const launch = `eeeeeeee-eeee-4eee-8eee-${String(i).padStart(12, "0")}`;
+    const start = event(id, "game_start", { game_id: short[i], players: 1 });
+    const end = event(`ffffffff-ffff-4fff-8fff-${String(i).padStart(12, "0")}`, "game_end", {
+      game_id: short[i],
+      launch_id: launch,
+      players: 1,
+      end_reason: "back",
+      duration_ms: 5000,
+    });
+
+    const response = await ingest({ schema: 1, events: [start, end] }, env);
+    assert.equal(response.status, 200, `${short[i]} must not be rejected`);
+    assert.deepEqual(await response.json(), { accepted: 2, duplicates: 0, rejected: 0 });
+  }
+
+  const stored = await env.DB.prepare(
+    "SELECT game_id, COUNT(*) AS n FROM events WHERE name = 'game_start' GROUP BY game_id ORDER BY game_id"
+  ).all();
+  assert.deepEqual(
+    stored.results.map((row) => row.game_id),
+    [...short].sort()
+  );
+
+  await worker.scheduled({}, env);
+  const day = (await (await metrics(env)).json()).days[0];
+  assert.equal(day.gameStarts, 8);
+  assert.equal(day.endedBack, 8);
+  for (const gameId of short) {
+    assert.equal(day.games[gameId].starts, 1, `${gameId} must appear in the rollup`);
+    assert.equal(day.games[gameId].totalMs, 5000);
+  }
+});
+
 test("old raw events are pruned by the scheduled cleanup", async () => {
   const env = testEnv();
   await ingest({ schema: 1, events: [START] }, env);

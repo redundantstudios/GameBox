@@ -160,7 +160,7 @@ object GameWindow {
      * hole (and under the status bar), which is what "full screen" has to
      * mean on a phone with a punch-hole.
      */
-    fun fitWindowToDisplay(window: Window, @Suppress("UNUSED_PARAMETER") root: android.view.View? = null) {
+    fun fitWindowToDisplay(window: Window, root: View? = null) {
         try {
             val ctx = window.context
             val wm = ctx.getSystemService(android.content.Context.WINDOW_SERVICE) as? android.view.WindowManager
@@ -176,37 +176,117 @@ object GameWindow {
             val lp = window.attributes
             lp.width = dw
             lp.height = dh
-            /* THE WINDOW IS THE DISPLAY, SO IT SITS AT THE ORIGIN.
-               This used to guess (lp.x = -band/2) and then "correct" the guess
-               by measuring where the view landed and shifting the window by
-               -location. That correction was measured on a later layout pass
-               than the one it acted on, so every run acted on a STALE number
-               and the window walked further sideways each time the fit ran:
+            /* THE WINDOW IS THE DISPLAY, SO IT MUST LAND AT THE DISPLAY
+               ORIGIN. Which offset achieves that depends on the ROM, and there
+               is no API that tells us which behaviour we will get:
 
-                   fit before x=-173 -> guess -58
-                   measure loc=-115   -> shift by +115  -> x=57
-                   measure loc=-115   (stale)          -> shift by +115  -> x=172
-                   measure loc=230    -> shift by -230  -> x=-58   ...
+                 * A ROM that HONOURS layoutInDisplayCutoutMode=always (and
+                   FLAG_LAYOUT_NO_LIMITS) measures the window straight to the
+                   display: the frame is exactly lp.x/lp.y, so the offset must
+                   be 0. (The ZTE in f4e2605: mAttrs={(-40,0)(1612x720)}.)
 
-               On the OPPO test phone a landscape game ended up with
-               mAttrs={(287,0)(2400x1080)}: a black band down the left of the
-               display, the right-hand edge of the game cropped off, and the
-               game's own buttons no longer under the finger that tapped them.
-               The location it measured was the DECOR's position - the status
-               bar inset - not the window origin, so no amount of shifting
-               could have fixed it.
+                 * A ROM that resets the cutout mode back to default - ColorOS
+                   does this on every push, the log says "adjustWindowParamsLw:
+                   com.redundantstudios.arcade, setting cutoutMode: default" -
+                   makes the window's parent the app bounds (display minus the
+                   reserved band) and CENTRES a window that is bigger than it:
+                   parent [0,115][1080,2400] -> frame [0,58][1080,2458]. The
+                   game then sits 58px down with the top band uncovered and the
+                   bottom 58px cropped - the regression this release fixes.
 
-               A window that is exactly the display's size is in the right
-               place at 0,0, and FLAG_LAYOUT_NO_LIMITS (see applyCutoutMode)
-               stops the platform shrinking the frame back around the cutout.
-               Nothing else has to be guessed. */
-            lp.x = 0
-            lp.y = 0
+               So the band/2 offset (the one that centres back) is applied
+               first, and then VERIFIED ONCE per geometry by measuring where
+               the root actually landed; a ROM of the first kind is corrected
+               to 0. The result is cached, so no later fit re-measures and the
+               window cannot walk - the bug that made the old
+               correctWindowOffset shift the window further on every fit was
+               acting on a stale measurement, over and over. */
+            val geometry = Geometry(dw, dh, bandW, bandH)
+            val baseX = -Math.round(bandW / 2f)
+            val baseY = -Math.round(bandH / 2f)
+            val settled = settledOrigin[geometry]
+            lp.x = settled?.first ?: baseX
+            lp.y = settled?.second ?: baseY
             window.attributes = lp
             android.util.Log.i("GameJS", "[cutout] full display " + dw + "x" + dh +
                 " band=" + bandW + "x" + bandH + " at=" + lp.x + "," + lp.y)
+            if (root != null && settled == null && (bandW > 0 || bandH > 0)) {
+                verifyOriginOnce(window, root, geometry, baseX, baseY, bandW, bandH)
+            }
         } catch (e: Throwable) {
             android.util.Log.i("GameJS", "[cutout] fit failed: " + e)
+        }
+    }
+
+    /** Display size + reserved band: the key for [settledOrigin]. */
+    private data class Geometry(val w: Int, val h: Int, val bandW: Int, val bandH: Int)
+
+    /** Offsets already proven to put the window at the display origin, per geometry. */
+    private val settledOrigin = HashMap<Geometry, Pair<Int, Int>>()
+
+    /** Geometries with a verification pass in flight (never two at once). */
+    private val verifying = HashSet<Geometry>()
+
+    /**
+     * Measure, ONCE, where the fit actually put the root, and if that is not the
+     * display origin within the reserved band, move the window by exactly that
+     * much and remember the result.
+     *
+     * The listener is registered after the attributes change, so it runs on the
+     * layout pass that applies it - the frame it reads is the new one, not a
+     * stale one. It removes itself before acting and the outcome is cached, so
+     * this happens at most once per geometry: no repeated correction, and
+     * therefore no walk.
+     */
+    private fun verifyOriginOnce(
+        window: Window,
+        root: View,
+        geometry: Geometry,
+        baseX: Int,
+        baseY: Int,
+        bandW: Int,
+        bandH: Int
+    ) {
+        if (!verifying.add(geometry)) return
+        try {
+            val observer = root.viewTreeObserver
+            if (!observer.isAlive) {
+                verifying.remove(geometry)
+                settledOrigin[geometry] = baseX to baseY
+                return
+            }
+            observer.addOnGlobalLayoutListener(
+                object : android.view.ViewTreeObserver.OnGlobalLayoutListener {
+                    override fun onGlobalLayout() {
+                        val live = root.viewTreeObserver
+                        if (live.isAlive) live.removeOnGlobalLayoutListener(this)
+                        verifying.remove(geometry)
+                        try {
+                            val loc = IntArray(2)
+                            root.getLocationOnScreen(loc)
+                            // Only trust a reading inside the reserved band: a
+                            // window animation can put the view anywhere, and a
+                            // wild number must never be cached as "correct".
+                            val x = if (bandW > 0 && Math.abs(loc[0]) <= bandW + 4) baseX - loc[0] else baseX
+                            val y = if (bandH > 0 && Math.abs(loc[1]) <= bandH + 4) baseY - loc[1] else baseY
+                            settledOrigin[geometry] = x to y
+                            if (x == baseX && y == baseY) return
+                            val lp = window.attributes
+                            lp.x = x
+                            lp.y = y
+                            window.attributes = lp
+                            android.util.Log.i("GameJS",
+                                "[cutout] origin verified: view at " + loc[0] + "," + loc[1] +
+                                    " -> window at " + x + "," + y)
+                        } catch (t: Throwable) {
+                            android.util.Log.i("GameJS", "[cutout] origin check failed: " + t)
+                        }
+                    }
+                }
+            )
+        } catch (t: Throwable) {
+            verifying.remove(geometry)
+            android.util.Log.i("GameJS", "[cutout] origin listener failed: " + t)
         }
     }
 

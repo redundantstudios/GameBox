@@ -66,6 +66,17 @@ function isId(value, max = MAX.id) {
   return typeof value === "string" && value.length >= 8 && value.length <= max;
 }
 
+/**
+ * A game id is NOT a UUID: it is the game's own folder/key name, and shipped
+ * games include "chess", "ludo", "kiro" and "ember". The minimum is therefore
+ * one character; the ceiling is still enforced. Everything else about the
+ * check (a string, bounded length, no coercion) is unchanged, and it is a
+ * separate function so event_id/install_id keep their 8-character floor.
+ */
+function isGameId(value) {
+  return typeof value === "string" && value.length >= 1 && value.length <= MAX.gameId;
+}
+
 function isFiniteNumber(value) {
   return typeof value === "number" && Number.isFinite(value);
 }
@@ -134,7 +145,7 @@ export function validateBatch(data, now) {
     }
 
     const gameId = str(event.game_id);
-    if ((name === "game_start" || name === "game_end") && !isId(gameId)) {
+    if ((name === "game_start" || name === "game_end") && !isGameId(gameId)) {
       return { ok: false, reason: "missing game_id" };
     }
 

@@ -91,20 +91,59 @@ internal object EventQueue {
         emptyList()
     }
 
-    /** Drops the oldest [count] events after a confirmed upload. */
-    fun ack(context: Context, count: Int) {
-        if (count <= 0) return
+    /**
+     * Drops the events that the backend just confirmed, identified by CONTENT.
+     *
+     * WHY NOT BY COUNT
+     * The worker peeks a batch, uploads it over the network and only then acks.
+     * In between, [append] can trim the file back to [TRIM_TO] once it crosses
+     * [MAX_LINES] - and a trim removes the OLDEST lines, which are exactly the
+     * ones being uploaded. Dropping a fixed count afterwards would then delete
+     * newer, never-uploaded events. Matching the confirmed lines from the head
+     * can only ever remove events the backend has already stored (the server is
+     * idempotent on event_id, so a re-sent line is harmless, a deleted one is
+     * not).
+     */
+    fun ack(context: Context, confirmed: List<String>) {
+        if (confirmed.isEmpty()) return
         try {
             synchronized(lock) {
                 val f = file(context)
                 val lines = readLines(f)
-                if (count >= lines.size) {
-                    f.writeText("")
+                if (lines.isEmpty()) {
                     cachedLines = 0
+                    return
+                }
+
+                // Normally the head of the file IS the first confirmed line. If a
+                // trim already removed part of the batch, the head is a later
+                // member of the same batch.
+                val offset = confirmed.indexOf(lines[0])
+                var drop = 0
+                if (offset >= 0) {
+                    while (offset + drop < confirmed.size &&
+                        drop < lines.size &&
+                        lines[drop] == confirmed[offset + drop]
+                    ) {
+                        drop++
+                    }
+                }
+                if (drop == 0) {
+                    // The head is not part of this batch (already trimmed, or a
+                    // newer event): remove nothing rather than the wrong lines.
+                    cachedLines = lines.size
+                    return
+                }
+
+                val kept = lines.drop(drop)
+                if (kept.isEmpty()) {
+                    f.writeText("")
                 } else {
-                    val kept = lines.drop(count)
                     f.writeText(kept.joinToString("\n", postfix = "\n"))
-                    cachedLines = kept.size
+                }
+                cachedLines = kept.size
+                if (drop < confirmed.size) {
+                    Log.i(TAG, "ack dropped $drop of ${confirmed.size} confirmed event(s)")
                 }
             }
         } catch (t: Throwable) {

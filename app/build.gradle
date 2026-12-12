@@ -56,8 +56,15 @@ android {
 // Firebase's ComponentRegistrars (no App Check provider, so no token) and of
 // WorkManager's InputMerger (the upload worker could not be built at all).
 // Play rejects a re-upload of 9, so the verification build gets a new code.
-versionCode = 10
-versionName = "1.5.3"
+// 1.5.4 / 11 is the analytics scheduling fix: an event is flushed as soon as it
+// is queued instead of at 20 pending, the worker hands pending work to a chained
+// APPEND_OR_REPLACE run, and the outbox ACK matches confirmed content so a trim
+// cannot delete unuploaded events. Local verification build only.
+// 1.5.5 / 12 restores the cutout-band offset for game windows: the platform
+// centres a window that is larger than the app bounds (the display minus the
+// camera band), which shifted every game and left a dead strip beside it.
+versionCode = 12
+versionName = "1.5.5"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
         /* CLOUDFLARE BACKEND ORIGIN (free plan; see backend/cloudflare/README.md).

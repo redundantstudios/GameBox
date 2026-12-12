@@ -83,16 +83,27 @@ object AnalyticsBackend {
     // ------------------------------------------------------------------ upload
 
     /**
-     * Sends one batch. Returns true only when the Worker acknowledged receiving
-     * it (accepted + duplicates both count as acknowledged).
+     * What an upload attempt means for the queue.
+     *
+     * ACCEPTED - the Worker stored the batch; safe to acknowledge.
+     * INVALID  - a permanent validation rejection (HTTP 400). The bytes are the
+     *            problem, so the same request can never be accepted; the caller
+     *            must isolate the offending event instead of retrying for ever.
+     * RETRY    - anything that can succeed later (network, 5xx, 401/403, 429).
+     *            The events stay queued.
+     */
+    enum class UploadOutcome { ACCEPTED, INVALID, RETRY }
+
+    /**
+     * Sends one batch.
      *
      * The App Check token is single-use on Google's side. A retry can therefore
      * arrive with an already-consumed token; the Worker accepts that case
      * because event ids make the write idempotent. If the token is genuinely
      * rejected, one forced refresh is attempted before giving up.
      */
-    fun uploadEvents(context: Context, batch: List<String>): Boolean {
-        if (!isConfigured(context) || batch.isEmpty()) return false
+    fun uploadBatch(context: Context, batch: List<String>): UploadOutcome {
+        if (!isConfigured(context) || batch.isEmpty()) return UploadOutcome.RETRY
         return try {
             val events = JSONArray()
             batch.forEach { events.put(JSONObject(it)) }
@@ -109,15 +120,15 @@ object AnalyticsBackend {
 
             if (response.code !in 200..299) {
                 Log.w(TAG, "upload rejected (${response.code}): ${response.body.take(200)}")
-                return false
+                return if (response.code == 400) UploadOutcome.INVALID else UploadOutcome.RETRY
             }
             val json = JSONObject(response.body)
             val rejected = json.optInt("rejected", 0)
             if (rejected > 0) Log.w(TAG, "server rejected $rejected event(s) in this batch")
-            true
+            UploadOutcome.ACCEPTED
         } catch (t: Throwable) {
             Log.w(TAG, "upload failed: ${t.message}")
-            false
+            UploadOutcome.RETRY
         }
     }
 
