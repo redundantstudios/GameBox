@@ -9,11 +9,11 @@ import android.os.SystemClock
 import android.view.View
 import android.view.ViewGroup
 import android.widget.ImageView
-import androidx.activity.enableEdgeToEdge
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.widget.NestedScrollView
 import com.redundantstudios.arcade.audio.ShellAudio
 import com.redundantstudios.arcade.util.SettingsManager
+import com.redundantstudios.arcade.util.ShellEdgeToEdge
 
 /**
  * Carries the visual state of each screen across a theme-flip recreation.
@@ -141,34 +141,49 @@ abstract class ThemedActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         SettingsManager.init(this)
         SettingsManager.applyTheme()
-        /* EDGE-TO-EDGE, ON EVERY ANDROID VERSION.
+        /* EDGE-TO-EDGE, ON EVERY ANDROID VERSION - WITHOUT THE DEPRECATED
+           WINDOW COLOUR SETTERS.
+
            Android 15 (API 35) enforces edge-to-edge for apps targeting 35+,
-           but older releases do NOT - so without this call the shell was
+           but older releases do NOT: without an explicit opt-in the shell was
            edge-to-edge on Android 15 and inset by the system on Android 14 and
            below. That is exactly what Play's "Edge-to-edge may not display for
-           all users" recommendation is about: the layout was not consistent,
-           and the app never opted in on the versions where opting in is still
-           a choice.
+           all users" recommendation is about.
 
-           EdgeToEdge.enable() is the AndroidX helper Play asks for. It sets
-           decorFitsSystemWindows=false and makes the system bars transparent,
-           using the right per-API implementation (and a contrast scrim for
-           3-button navigation on API 26-28). The bars are drawn OVER our
-           gradient because the gradient lives on the content root; the shell
-           then gives its content the inset back as padding (see
-           applyWindowInsets). It must run before super.onCreate(), because
-           AppCompat creates the decor there.
+           androidx.activity's enableEdgeToEdge() used to do that opt-in. It is
+           gone on purpose: its per-API implementations call the deprecated
+           Window.setStatusBarColor / setNavigationBarColor setters, and the
+           release DEX proved the invocations come from library code
+           (EdgeToEdgeApi23/26/35), not from this app. No activity version
+           removes them - 1.13.0 and 1.14.0-alpha03 both still call the
+           setters - so the call site itself is what had to go.
 
-           THE CALL IS MADE ON EVERY API LEVEL, INCLUDING 35+. Skipping it on
-           Android 15 was wrong: the enforcement there is the platform's
-           behaviour, not the app's opt-in, and Play's recommendation is
-           explicitly about an app that only looks edge-to-edge on the newest
-           phones. activity-ktx 1.12.4 also has a dedicated API-35
-           implementation, so the old concern about the helper touching the
-           now-deprecated Window.setStatusBarColor / setNavigationBarColor
-           setters on 35 no longer applies. */
-        enableEdgeToEdge()
+           What is left is the non-deprecated half, in ShellEdgeToEdge:
+           decorFitsSystemWindows=false, so the window spans the display. The
+           bar colours and icon appearance are resource values on Theme.Shell
+           (statusBarColor, navigationBarColor, windowLightStatusBar,
+           windowLightNavigationBar), which colour the bars on Android 7-14 and
+           are ignored on Android 15+ where the platform makes them transparent
+           anyway. The shell gives its content the inset back as padding (see
+           applyWindowInsets).
+
+           Do not put enableEdgeToEdge() back: it re-adds the deprecated
+           setters to the DEX even on API 35, where they are no-ops.
+
+           ORDER MATTERS, AND IT IS NOT "BEFORE super.onCreate()" ANY MORE.
+           Touching the window before super.onCreate() forces the decor to be
+           created early - and the decor applies the THEME, including
+           windowLightStatusBar/windowLightNavigationBar, from the context that
+           exists at that moment. That context still carries the SYSTEM night
+           configuration, because AppCompat applies the app's chosen theme
+           during super.onCreate(). On the test phone (system dark, app theme
+           light) the result was white status-bar icons over the cream shell -
+           unreadable. Running after super.onCreate() lets the decor resolve
+           the theme in the app's own configuration, so the icons follow the
+           palette. It still runs before setContentView(), which is the point
+           where the content is measured. */
         super.onCreate(savedInstanceState)
+        ShellEdgeToEdge.applyTo(this)
         // Screen-change motion is owned by one place: arm this screen's own
         // open/close animation, then dissolve its content in as soon as it has
         // been laid out (a plain View animation, so no platform version can

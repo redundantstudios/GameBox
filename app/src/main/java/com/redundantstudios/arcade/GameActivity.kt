@@ -20,7 +20,6 @@ import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.util.Log
 import androidx.activity.OnBackPressedCallback
-import androidx.activity.enableEdgeToEdge
 import androidx.appcompat.app.AppCompatActivity
 import com.redundantstudios.arcade.ads.AdMobManager
 import com.redundantstudios.arcade.ads.AdPolicy
@@ -397,16 +396,17 @@ class GameActivity : AppCompatActivity() {
         GameWindow.applyCutoutMode(window)
 
         /* Edge-to-edge on every API level, the same opt-in the shell screens
-           make (see ThemedActivity). A game then goes further and HIDES the
-           bars (GameWindow.goImmersive), but the window must already span the
-           display before the WebView is measured - otherwise the canvas is
-           laid out between the bars and the game shows a dead band on the
-           versions where edge-to-edge is not enforced. GameWindow.goEdgeToEdge
-           below repeats the decor-fit call; that is deliberate, because the
-           helper may be a no-op on the platform version while the explicit
-           call is what this app has verified on the cutout devices. */
-        enableEdgeToEdge()
+           make (see ThemedActivity) - and, like there, WITHOUT
+           androidx.activity.enableEdgeToEdge(). Its deprecated
+           Window.setStatusBarColor / setNavigationBarColor calls are what
+           Play's "deprecated edge-to-edge APIs" recommendation reports, and
+           they come from library code (EdgeToEdgeApi23/26/35), so the call
+           site is what has to go.
 
+           A game then goes further and HIDES the bars (GameWindow.goImmersive).
+           The part it still needs is "span the display", which
+           GameWindow.goEdgeToEdge does just below, before setContentView - the
+           moment that actually matters for measuring the WebView. */
         super.onCreate(savedInstanceState)
 
         // The game must cover the WHOLE display. This has to happen BEFORE

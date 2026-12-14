@@ -115,11 +115,32 @@ Confirm:
 1. Play Console → your app → Testing → Closed testing (or Production).
 2. Create a new release and upload `app-release.aab`.
 3. **versionCode must be strictly higher than every code already uploaded.**
-   - Current build is `versionCode 8` / `versionName 1.5.1`.
-   - If code 8 was already uploaded, bump `versionCode` (and `versionName`) in
-     `app/build.gradle`, rebuild, and re-verify. Play rejects reused codes.
-4. Add the release notes (max 500 characters per language).
-5. Roll out to the test track, then confirm Play's edge-to-edge / R8 warnings
+   - Current build is `versionCode 15` / `versionName 1.5.8`.
+   - If that code was already uploaded, bump `versionCode` (and `versionName`)
+     in `app/build.gradle`, rebuild, and re-verify. Play rejects reused codes.
+4. **Set "In-app update priority" to 5 (compulsory update gate).**
+   This value is NOT set in the app. `AppUpdateInfo.updatePriority()` only
+   reads what Play was told when the release was rolled out:
+
+   - Play Console: create/edit the release → **In-app update priority = 5**.
+   - Play Developer API: `"inAppUpdatePriority": 5` inside
+     `Edits.tracks.releases` for that versionCode.
+
+   `UpdateGate.MANDATORY_PRIORITY = 4`, so any release at 4 or 5 closes the
+   gate: the app shows the "Update Required" screen with no dismiss/skip and
+   only lets the player into the in-app update flow (or the Play listing).
+   Play aggregates priority across **every version code between the installed
+   one and the latest**, so a priority-5 code 15 blocks v9 (1.5.2) and every
+   older build — release notes for 15 are irrelevant to that decision.
+
+   Two hard constraints:
+   - It can only be set when rolling out the release; it **cannot be edited
+     afterwards**. If a release was already rolled out without it, ship a new
+     `versionCode` with priority 5 instead of trying to fix the old one.
+   - Set it on the **production** (or whichever) track the players are on —
+     priority from a track the player is not eligible for is not served to them.
+5. Add the release notes (max 500 characters per language).
+6. Roll out to the test track, then confirm Play's edge-to-edge / R8 warnings
    clear after the re-scan.
 
 ---

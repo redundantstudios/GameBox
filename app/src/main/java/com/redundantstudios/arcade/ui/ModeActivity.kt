@@ -22,14 +22,6 @@ import com.redundantstudios.arcade.util.NewGameWindow
 import com.redundantstudios.arcade.util.ManifestParser
 
 class ModeActivity : ThemedActivity() {
-    init {
-        // Keep the player-count browser portrait even if a previous landscape
-        // game left the device/task in a rotated configuration. The manifest
-        // also locks this activity, and this runtime request closes the gap
-        // during a singleTop reuse or a configuration transition.
-        requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
-    }
-
     private val TAG = "ModeActivity"
 
     /** Which page this is (all / 1p..5p / party); telemetry only. */
@@ -262,6 +254,24 @@ class ModeActivity : ThemedActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        /*
+         * Keep the player-count browser portrait even if a previous landscape
+         * game left the device/task in a rotated configuration. The manifest
+         * also locks this activity, and this runtime request closes the gap
+         * during a singleTop reuse or a configuration transition.
+         *
+         * THIS MUST RUN AFTER super.onCreate(). It used to live in an `init {}`
+         * block, which executes inside the Activity CONSTRUCTOR - before the
+         * framework has attached a base context. `setRequestedOrientation()`
+         * touches Activity.getResources(), so on a bare Activity instance it
+         * threw:
+         *   NullPointerException: ... Context.getResources() on a null object
+         *   reference (Play Console, version 1.5.2 / versionCode 9, 4 users)
+         * onCreate() is the first point where the activity is attached and the
+         * call is legal. Do not move it back into a constructor, property
+         * initializer or init block.
+         */
+        requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
         setContentView(R.layout.activity_mode)
         applyShellBackground()
 

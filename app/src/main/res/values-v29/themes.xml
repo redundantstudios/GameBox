@@ -1,0 +1,22 @@
+<resources>
+    <!--
+      API 29+ ONLY: the navigation bar goes fully transparent.
+
+      From Android 10 the platform itself adds an 80% opaque contrast scrim
+      behind 3-button navigation (`navigationBarContrastEnforced` defaults to
+      true for apps targeting Q+), and gesture navigation never draws a
+      background. A transparent navigationBarColor therefore gives the same
+      result AndroidX's enableEdgeToEdge() produced - which this app no longer
+      calls, because its deprecated Window.setNavigationBarColor invocation is
+      what Play's "deprecated edge-to-edge APIs" recommendation reports.
+
+      The status bar stays transparent on every release (see values/themes.xml).
+      The cutout value is repeated because a style in a qualified folder
+      REPLACES the base definition rather than merging with it.
+    -->
+    <style name="Theme.Shell" parent="Theme.Shell.Base">
+        <item name="android:windowLayoutInDisplayCutoutMode">shortEdges</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+    </style>
+</resources>

@@ -15,5 +15,10 @@
     -->
     <style name="Theme.Shell" parent="Theme.Shell.Base">
         <item name="android:windowLayoutInDisplayCutoutMode">always</item>
+        <!-- Transparent bars, same as values-v29: on Android 15+ these
+             attributes are ignored and the platform makes the bars transparent
+             itself, so there is nothing version-specific left to say. -->
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
     </style>
 </resources>

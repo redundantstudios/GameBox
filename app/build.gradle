@@ -63,8 +63,11 @@ android {
 // 1.5.5 / 12 restores the cutout-band offset for game windows: the platform
 // centres a window that is larger than the app bounds (the display minus the
 // camera band), which shifted every game and left a dead strip beside it.
-versionCode = 12
-versionName = "1.5.5"
+// 1.5.8 / 15 moves ModeActivity's requestedOrientation out of its constructor
+// (it crashed with Context.getResources() on a null base context, Play crash
+// cluster from 1.5.2 / 9) and drops the redundant GMS Ads interface keep rule.
+versionCode = 15
+versionName = "1.5.8"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
         /* CLOUDFLARE BACKEND ORIGIN (free plan; see backend/cloudflare/README.md).
@@ -179,16 +182,17 @@ dependencies {
     // this app (compileSdk 36, minSdk 24) and do not require a Kotlin 2.x
     // toolchain.
     implementation 'androidx.core:core-ktx:1.16.0'
-    /* EDGE-TO-EDGE, EXPLICITLY PINNED.
-       enableEdgeToEdge() is the call Play's Android 15 recommendation asks for,
-       and it has to run on every API level (see ThemedActivity). The version
-       matters: 1.8.0, which appcompat would otherwise resolve transitively,
-       still runs the deprecated Window.setStatusBarColor / setNavigationBarColor
-       path on API 35. 1.12.4 is the stable release that adds a dedicated
-       API-35 implementation which leaves those setters alone and paints the
-       3-button-navigation scrim itself. Keep this pin: downgrading it puts the
-       deprecated calls back into every Android 15 run. */
-    implementation 'androidx.activity:activity-ktx:1.12.4'
+    /* EDGE-TO-EDGE SUPPORT LIBRARY (pin kept, call site removed).
+       The shell no longer calls enableEdgeToEdge() - Play's "deprecated
+       edge-to-edge APIs" recommendation is about the Window.setStatusBarColor /
+       setNavigationBarColor calls INSIDE it, and DEX tracing showed every one
+       of those invocations comes from this library (EdgeToEdgeApi23/26/35), not
+       from app code. 1.13.0 and 1.14.0-alpha03 both still call the setters, so
+       no version bump removes them; the call site does (see ShellEdgeToEdge).
+
+       The pin stays because appcompat resolves activity transitively and an
+       unpinned version can drift under a dependency update. */
+implementation 'androidx.activity:activity-ktx:1.13.0'
     implementation 'androidx.appcompat:appcompat:1.7.0'
     implementation 'com.google.android.material:material:1.14.0'
     implementation 'androidx.constraintlayout:constraintlayout:2.2.1'
@@ -228,4 +232,9 @@ implementation 'com.google.android.play:app-update:2.1.0'
     implementation 'com.google.firebase:firebase-appcheck-playintegrity:18.0.0'
     implementation 'com.google.firebase:firebase-appcheck-debug:18.0.0'
     implementation 'com.google.android.play:integrity:1.4.0'
+
+    // JVM-only regression tests (see ActivityConstructionSafetyTest). Kept
+    // tiny and offline: the test reads the app's own source and fails if the
+    // 1.5.2/9 ModeActivity constructor crash pattern comes back.
+    testImplementation 'junit:junit:4.13.2'
 }

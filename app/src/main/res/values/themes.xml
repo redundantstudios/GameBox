@@ -24,7 +24,6 @@
         <item name="colorOnSecondary">@color/white</item>
         <item name="android:colorAccent">@color/studio_primary</item>
         <item name="colorControlActivated">@color/studio_primary</item>
-        <item name="android:statusBarColor">@color/studio_background</item>
         <!-- The icon colour follows the palette through a BOOL, not a
              values-night redefinition of this style. Night mode used to
              declare its own `Theme.Shell` with a different parent, which
@@ -33,10 +32,23 @@
              the letterboxed, non-edge-to-edge window the light theme no longer
              had. -->
         <item name="android:windowLightStatusBar">@bool/light_status_bar</item>
+        <!-- Icon colour for the navigation bar as well. Same bool, so a theme
+             flip flips both bars together; the attribute is ignored below
+             Android 8.1 (API 27), where the platform has no dark nav icons. -->
+        <item name="android:windowLightNavigationBar">@bool/light_status_bar</item>
+        <!-- The window paints the bars itself. Required for statusBarColor /
+             navigationBarColor to be honoured on Android 7-14 (they used to be
+             applied as a side effect of the deprecated setters that
+             enableEdgeToEdge called). -->
+        <item name="android:windowDrawsSystemBarBackgrounds">true</item>
     <item name="android:windowBackground">@color/studio_background</item>
     <item name="android:windowAnimationStyle">@style/NavWindowAnim</item>
-    <!-- Edge-to-edge is opted into from code, on every API level:
-         ThemedActivity calls enableEdgeToEdge() before super.onCreate().
+    <!-- Edge-to-edge is opted into from code, on every API level, by
+         ShellEdgeToEdge.applyTo() before super.onCreate(). The BAR COLOURS and
+         icon appearance come from this theme instead of from code: the
+         deprecated Window.setStatusBarColor / setNavigationBarColor setters are
+         what Play's "deprecated edge-to-edge APIs" recommendation reports, and
+         a resource value is not an API call.
          `windowOptOutEdgeToEdgeEnforcement` is deliberately NOT set: targetSdk
          36 ignores it, and leaving an opt-out attribute in a released theme is
          exactly what Play's "Edge-to-edge may not display for all users"
@@ -60,6 +72,26 @@
          on Android 11+, so nothing changes on newer phones. -->
     <style name="Theme.Shell" parent="Theme.Shell.Base">
         <item name="android:windowLayoutInDisplayCutoutMode">shortEdges</item>
+        <!-- THE SYSTEM BARS, AS RESOURCE VALUES.
+             Android 15+ ignores both (edge-to-edge is enforced there and the
+             bars are transparent by platform policy). On Android 7.1-14 they
+             are what keeps the ambient gradient visible behind the bars, which
+             is the look enableEdgeToEdge() used to produce with the deprecated
+             setters.
+
+             A transparent status bar is always right: the shell gives its
+             content the status-bar inset as padding, so nothing important is
+             hidden and the gradient simply rises to the top edge.
+
+             The navigation bar keeps a scrim on API 24-28 exactly like
+             AndroidX's default navigationBarStyle did (light theme: the #e6
+             white scrim; dark theme: the #80 ink scrim), because those
+             releases have no contrast-enforcement pass and white 3-button
+             icons would otherwise sit on the cream background. values-v29 and
+             values-v30 switch it to transparent, where the platform adds its
+             own 80% contrast scrim for 3-button navigation. -->
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@color/nav_bar_scrim</item>
     </style>
 
     <!-- Game windows are OPAQUE, and their background is the SHELL'S own colour.
@@ -80,8 +112,6 @@
              covers the status/navigation bar area. GameActivity calls
              enableEdgeToEdge() and then hides the bars itself
              (GameWindow.goImmersive); the theme no longer declares an opt-out. -->
-        <item name="android:statusBarColor">@android:color/transparent</item>
-        <item name="android:navigationBarColor">@android:color/transparent</item>
         <item name="android:enforceStatusBarContrast">false</item>
         <item name="android:enforceNavigationBarContrast">false</item>
         <!-- THE DISPLAY CUTOUT IS INHERITED FROM Theme.Shell.

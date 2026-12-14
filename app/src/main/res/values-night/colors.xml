@@ -2,6 +2,10 @@
 <resources>
     <!-- Dark Studio Palette: warm charcoal + cream ink -->
     <color name="studio_background">#1A1713</color>
+
+    <!-- Navigation-bar scrim for API 24-28 (see Theme.Shell). AndroidX's
+         default dark scrim for enableEdgeToEdge(): 50% ink. -->
+    <color name="nav_bar_scrim">#801B1B1B</color>
     <color name="studio_surface">#242019</color>
     <color name="studio_on_surface">#E8DCC8</color>
     <color name="studio_on_background">#E8DCC8</color>

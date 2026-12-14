@@ -2,6 +2,10 @@
 <resources>
     <!-- Refined Studio Palette (Based on Design References) -->
     <color name="studio_background">#FDF5E6</color> <!-- Creamy Beige -->
+
+    <!-- Navigation-bar scrim for API 24-28 (see Theme.Shell). AndroidX's
+         default light scrim for enableEdgeToEdge(): 90% white. -->
+    <color name="nav_bar_scrim">#E6FFFFFF</color>
     <color name="studio_primary">#4CAF50</color> <!-- Vibrant Green -->
     <color name="studio_accent">#FF9800</color> <!-- Bright Orange -->
     <color name="studio_secondary">#5C6BC0</color> <!-- Muted Indigo/Purple -->

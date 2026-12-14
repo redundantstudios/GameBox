@@ -28,10 +28,9 @@
 
 # ---- 2. views inflated from XML ---------------------------------------
 # Narrowed from the former broad `-keep public class * extends android.view.View`
-# to avoid retaining Material's date-picker chain (EdgeToEdgeUtils → deprecated
-# Window.setStatusBarColor/setNavigationBarColor) in Play Console Android 15 scans.
-# MaterialCalendarGridView is kept by AAPT from Material's own layouts and has
-# no deprecated call sites, so it is left to the AAPT keep rules.
+# to what inflation actually needs: a constructor reachable from XML. Views that
+# Material inflates from its own layouts are already covered by the AAPT rules
+# generated from those layouts, so they do not need an app keep rule.
 -keep public class androidx.** extends android.view.View {
     public <init>(android.content.Context);
     public <init>(android.content.Context, android.util.AttributeSet);
@@ -101,19 +100,21 @@
     @android.webkit.JavascriptInterface <methods>;
 }
 
-# ---- Kotlin coroutines / Parcelable (used by WorkManager + ads) -------
+# ---- Parcelable (used by WorkManager + ads) ----
 -keepclassmembers class * implements android.os.Parcelable {
     public static final ** CREATOR;
 }
--keep class kotlinx.coroutines.** { *; }
--dontwarn kotlinx.coroutines.**
 
 # ---- Google Play Services / AdMob / UMP --------------------------------
 # These are already covered by their own consumer rules, but keeping the
 # annotations avoids a strip of the ad callback interfaces the shell
 # implements by name.
+#
+# Only the `class` selector is needed: in R8 `class` matches interfaces as
+# well, so the former duplicate `-keep interface com.google.android.gms.ads.**`
+# rule was redundant (verified: it retained 0 additional types in the 1.5.7
+# mapping).
 -keep class com.google.android.gms.ads.** { *; }
--keep interface com.google.android.gms.ads.** { *; }
 -dontwarn com.google.android.gms.**
 
 # ---- Firebase components (Auth + App Check) ----------------------------
