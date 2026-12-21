@@ -70,9 +70,12 @@ android {
 // raw Play answer (installer, availability, offered code, priority) so a release
 // that does not block can be diagnosed from logcat instead of guessed at. It
 // also carries Tic Tac Toe and Chonk Voyage.
-// Upload this one with In-app update priority = 5 (RELEASE_BUILD_GUIDE.md).
-versionCode = 16
-versionName = "1.5.9"
+// 1.5.10 / 17 is the R8 optimisation build: Firebase Auth 24.2.0 drops the old
+// whole-package `com.google.android.gms.internal.**` keep rule, and the app's
+// own broad ad/Firebase/UI keeps are gone. Release mapping obfuscation rises
+// from ~22% to ~86% and the remaining classes drop from 12,009 to ~7,000.
+versionCode = 17
+versionName = "1.5.10"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
         /* CLOUDFLARE BACKEND ORIGIN (free plan; see backend/cloudflare/README.md).
@@ -236,8 +239,15 @@ implementation 'com.google.android.play:app-update:2.1.0'
      *
      * Versions are pinned rather than taken from the Firebase BOM so that a
      * BOM bump cannot silently change the identity stack.
+     *
+     * firebase-auth is held at 24.2.0 deliberately:
+     *   - 23.x ships `-keep class com.google.android.gms.internal.** { *; }`,
+     *     which also pins the entire AdMob internal package and was the main
+     *     reason Play reported a ~21% R8 obfuscation rate.
+     *   - 25.0.0 is compiled with Kotlin 2.4 metadata, which AGP 9's built-in
+     *     Kotlin 2.2 compiler cannot read (build fails).
      */
-    implementation 'com.google.firebase:firebase-auth:23.1.0'
+    implementation 'com.google.firebase:firebase-auth:24.2.0'
     implementation 'com.google.firebase:firebase-appcheck:18.0.0'
     implementation 'com.google.firebase:firebase-appcheck-playintegrity:18.0.0'
     implementation 'com.google.firebase:firebase-appcheck-debug:18.0.0'

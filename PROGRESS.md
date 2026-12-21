@@ -1,5 +1,22 @@
 # Project Progress
 
+## Release 1.5.10 - R8 optimisation - 2026-12-21
+
+`versionCode 17`, `versionName "1.5.10"`.
+
+- **R8 rates fixed at the source.** Firebase Auth 23.1.0 shipped a consumer
+  rule keeping all of `com.google.android.gms.internal.**`, which pinned the
+  whole AdMob internal package (~5,700 classes) and dragged Play's obfuscation
+  report to 22%. Upgraded to `firebase-auth:24.2.0`, whose consumer rules no
+  longer do that (25.0.0 needs Kotlin 2.4 metadata and is not readable by
+  AGP 9's built-in Kotlin 2.2 compiler).
+- Removed the app's own redundant whole-package keeps for AdMob, Firebase
+  components/App Check and `arcade.ui.**`; kept the reflection contracts
+  (ComponentRegistrar names/constructors, WorkManager databases/mergers,
+  `@JavascriptInterface` methods, manifest components, Parcelable CREATOR).
+- Release mapping: **7,036 classes, 6,020 renamed (85.6%)**, down from 12,009
+  classes / 2,586 renamed (21.5%). Added `-allowaccessmodification`.
+
 ## Release 1.5.9 - mandatory-update diagnostics, two new games, Play-recommended fixes - 2026-12-16
 
 `versionCode 16`, `versionName "1.5.9"`. **Upload with In-app update priority = 5**

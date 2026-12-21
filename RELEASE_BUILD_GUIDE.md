@@ -115,11 +115,11 @@ Confirm:
 1. Play Console → your app → Testing → Closed testing (or Production).
 2. Create a new release and upload `app-release.aab`.
 3. **versionCode must be strictly higher than every code already uploaded.**
-   - Current build is `versionCode 16` / `versionName 1.5.9`.
+   - Current build is `versionCode 17` / `versionName 1.5.10`.
    - If that code was already uploaded, bump `versionCode` (and `versionName`)
      in `app/build.gradle`, rebuild, and re-verify. Play rejects reused codes.
 4. **Set "In-app update priority" to 5 (compulsory update gate).**
-   Required for the v16 / 1.5.9 Production release.
+   Required for the v17 / 1.5.10 Production release.
    This value is NOT set in the app. `AppUpdateInfo.updatePriority()` only
    reads what Play was told when the release was rolled out:
 

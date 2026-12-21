@@ -17,14 +17,12 @@
 # =====================================================================
 
 # ---- 1. the WebView -> Kotlin bridge -----------------------------------
-# The class must keep its name (JS calls window.NativeBridge) and every
-# @JavascriptInterface method must keep ITS name and signature.
--keepclassmembers class com.redundantstudios.arcade.bridge.NativeBridge {
-    @android.webkit.JavascriptInterface <methods>;
-}
--keep class com.redundantstudios.arcade.bridge.NativeBridge { *; }
-# The handler singleton is read from several activities.
--keep class com.redundantstudios.arcade.bridge.NativeBridgeContext { *; }
+# The object name "NativeBridge" is supplied by addJavascriptInterface(), so
+# the Kotlin class itself may be renamed. The JavascriptInterface methods are
+# the real contract: JS calls them by exact name, so keep every annotated
+# method name and signature. The generic rule further down covers this class
+# too; no whole-class keep is needed (the constructor is called directly from
+# GameActivity, so R8 can see it).
 
 # ---- 2. views inflated from XML ---------------------------------------
 # Narrowed from the former broad `-keep public class * extends android.view.View`
@@ -41,7 +39,6 @@
     public <init>(android.content.Context, android.util.AttributeSet);
     public <init>(android.content.Context, android.util.AttributeSet, int);
 }
--keep public class com.redundantstudios.arcade.ui.** { *; }
 
 # ---- 3. manifest-referenced components --------------------------------
 # AGP 9 enables android.r8.strictFullModeForKeepRules by default, so
@@ -106,15 +103,10 @@
 }
 
 # ---- Google Play Services / AdMob / UMP --------------------------------
-# These are already covered by their own consumer rules, but keeping the
-# annotations avoids a strip of the ad callback interfaces the shell
-# implements by name.
-#
-# Only the `class` selector is needed: in R8 `class` matches interfaces as
-# well, so the former duplicate `-keep interface com.google.android.gms.ads.**`
-# rule was redundant (verified: it retained 0 additional types in the 1.5.7
-# mapping).
--keep class com.google.android.gms.ads.** { *; }
+# AdMob's own consumer rules already keep the entry points, mediation adapters
+# and manifest components. The old whole-package keep here was redundant and
+# stopped R8 renaming/shrinking hundreds of ad classes. Our callback interfaces
+# are app classes with direct references, so R8 sees them.
 -dontwarn com.google.android.gms.**
 
 # ---- Firebase components (Auth + App Check) ----------------------------
@@ -128,17 +120,21 @@
 #   "Caused by: NoSuchMethodException: <init> []"
 # and AnalyticsBackend.initAppCheck() failed with "App Check not installed".
 # No token could ever be minted, so every ingest returned 401 locally and no
-# release installation could reach the backend. The classes are also looked
-# up by name, so keep the names too.
+# release installation could reach the backend. Keep the registrar names and
+# no-arg constructors; the old whole-package keeps for components/appcheck
+# were unnecessary and only blocked optimisation.
 -keepnames class * implements com.google.firebase.components.ComponentRegistrar
 -keepclassmembers class * implements com.google.firebase.components.ComponentRegistrar {
     public <init>();
 }
--keep class com.google.firebase.components.** { *; }
--keep class com.google.firebase.appcheck.** { *; }
 
 # ---- diagnostics ------------------------------------------------------
 # Keep line numbers so a Play Console crash report maps back to source,
 # but hide the original file name (standard release recipe).
 -keepattributes SourceFile,LineNumberTable
 -renamesourcefileattribute SourceFile
+
+# R8 may widen access/change final modifiers where it helps inlining and
+# class merging. This is the standard Android optimisation setting and does
+# not change behaviour of the kept reflection entry points above.
+-allowaccessmodification
