@@ -37,6 +37,11 @@ app/src/main/assets/shell/audiotracker.js        AudioContext capture (logs as "
 sources/                                     the ORIGINAL of every game - the spec
 ```
 
+**Adding a game is a checklist, not an edit**: `ADDING_A_GAME.md` holds it —
+the exact manifest format the parser accepts (and the multi-line JSON shape it
+silently skips), the `tile_<id>` drawable name, the ad bridge, and the logcat
+lines that prove each part.
+
 **A game is one file.** 23 of the 25 are a single `index.html`; `checkers`
 and `chess` have one extra data file each. The games share no code with each
 other. That is what makes parallel work on different games safe.

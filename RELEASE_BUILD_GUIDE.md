@@ -115,10 +115,11 @@ Confirm:
 1. Play Console → your app → Testing → Closed testing (or Production).
 2. Create a new release and upload `app-release.aab`.
 3. **versionCode must be strictly higher than every code already uploaded.**
-   - Current build is `versionCode 15` / `versionName 1.5.8`.
+   - Current build is `versionCode 16` / `versionName 1.5.9`.
    - If that code was already uploaded, bump `versionCode` (and `versionName`)
      in `app/build.gradle`, rebuild, and re-verify. Play rejects reused codes.
 4. **Set "In-app update priority" to 5 (compulsory update gate).**
+   Required for the v16 / 1.5.9 Production release.
    This value is NOT set in the app. `AppUpdateInfo.updatePriority()` only
    reads what Play was told when the release was rolled out:
 
@@ -154,6 +155,8 @@ Confirm:
 | App crashes at startup with `Failed to create an instance of class androidx.work.impl.WorkDatabase_Impl` | `-keep class * extends androidx.room.RoomDatabase { *; }` is missing from `proguard-rules.pro`. |
 | Tiles blank / notification silent in release | `app/src/main/res/raw/keep.xml` is missing or not keeping `@drawable/tile_*` / `@raw/notif_chime`. |
 | `versionCode already used` | Increment `versionCode` in `app/build.gradle`, rebuild. |
+| Mandatory "Update Required" screen did not appear on a Play-installed phone | Read `adb logcat -s UpdateGate:D AppUpdate:D`. `decision: CLEAR (installer is not com.android.vending ...)` means the test install was sideloaded/debug — in-app updates only exist for Play installs. `priority=0..3` means the release went out without **In-app update priority = 5** (it cannot be edited after rollout; upload the next versionCode with 5). `Play query failed` / `status=Failed` means Play Store was unreachable or the account is not on the track. |
+| "The update is finished" dialog appeared instead of the mandatory gate | That is `UpdateCoordinator`'s post-upgrade notice (shown once after any versionCode change), not the gate. The gate is `activity_update_gate` ("Update Required", no dismiss). |
 
 ---
 

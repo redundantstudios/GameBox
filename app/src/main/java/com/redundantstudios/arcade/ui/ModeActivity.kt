@@ -387,6 +387,24 @@ class ModeActivity : ThemedActivity() {
             ShellTransition.close(this)
             finish()
         }
+
+        /* System back / gesture back gets the same dissolve as the on-screen
+           back. This used to override onBackPressed(), which the platform no
+           longer calls once predictive back is in play (targetSdk 36, gesture
+           navigation) - and on this screen that showed up as "the back button
+           does nothing". The dispatcher path is used by the on-screen back,
+           the gesture, the three-button nav bar and the predictive-back
+           preview alike. */
+        onBackPressedDispatcher.addCallback(
+            this,
+            object : androidx.activity.OnBackPressedCallback(true) {
+                override fun handleOnBackPressed() {
+                    ShellAudio.back(this@ModeActivity)
+                    ShellTransition.close(this@ModeActivity)
+                    if (!isFinishing) finish()
+                }
+            }
+        )
     }
 
     /**
@@ -438,11 +456,5 @@ class ModeActivity : ThemedActivity() {
         // as a top-down move); a portrait game uses the ordinary page slide.
         ShellTransition.openGame(this, game.orientation.equals("landscape", ignoreCase = true))
         startActivity(intent)
-    }
-
-    /** System back / gesture back gets the same dissolve as the on-screen back. */
-    override fun onBackPressed() {
-        ShellTransition.close(this)
-        super.onBackPressed()
     }
 }

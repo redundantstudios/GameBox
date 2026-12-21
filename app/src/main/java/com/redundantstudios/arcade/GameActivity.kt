@@ -759,6 +759,7 @@ val bannerEdge = currentGame?.bannerEdge
                  * recoverable renderer loss into a crash. A game is stateless
                  * at this point, so rebuilding loses nothing the player sees.
                  */
+                @androidx.annotation.RequiresApi(android.os.Build.VERSION_CODES.O)
                 override fun onRenderProcessGone(
                     view: WebView?,
                     detail: android.webkit.RenderProcessGoneDetail?

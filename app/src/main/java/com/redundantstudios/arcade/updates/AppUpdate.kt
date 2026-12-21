@@ -135,9 +135,15 @@ object AppUpdate {
                     val priority =
                         runCatching { info.updatePriority() }.getOrDefault(0)
 
+                    android.util.Log.d(
+                        "AppUpdate",
+                        "Play: availability=${info.updateAvailability()} offered=$offered priority=$priority"
+                    )
+
                     finish(Inspection(status, offered, priority))
                 }
-                .addOnFailureListener {
+                .addOnFailureListener { e ->
+                    android.util.Log.d("AppUpdate", "Play query failed: ${e.message}")
                     finish(Inspection(Inspection.Status.Failed))
                 }
         } catch (_: Throwable) {

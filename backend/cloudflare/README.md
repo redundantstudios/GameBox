@@ -122,14 +122,19 @@ today and the previous two days, then prunes raw events older than 90 days.
 
 ## 4. Point the app at the Worker
 
-The origin is build configuration, not a secret, and is blank by default:
+The origin is build configuration, not a secret. The deployed Worker
+`https://gamebox-analytics.redundantstudios79.workers.dev` is compiled into
+**both** debug and release builds by default (`app/build.gradle`), so cloud
+uploads and the admin dashboard work without extra flags. To point a local
+build at another deployment, override it at build time:
 
 ```bash
 .\gradlew.bat :app:assembleDebug -PanalyticsBaseUrl=https://gamebox-analytics.<subdomain>.workers.dev
 ```
 
-or set `ANALYTICS_BASE_URL` in the environment before building. Without it the
-app keeps a local outbox and the hidden screen says the backend is not set up.
+or set `ANALYTICS_BASE_URL` in the environment before building. A blank
+override falls back to the deployed Worker rather than shipping an
+unconfigured build.
 
 `app/google-services.json` is required for Auth and App Check. It is project
 configuration (its API key is public and ships in every APK); it can be

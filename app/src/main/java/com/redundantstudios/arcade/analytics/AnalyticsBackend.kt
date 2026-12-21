@@ -163,19 +163,50 @@ object AnalyticsBackend {
 
     // ------------------------------------------------------------------- admin
 
+    /** The Worker rejected the admin token (expired, revoked or not admin). */
+    class NotAuthorizedException : Exception("Authentication failed.")
+
+    /** The Worker could not be reached at all. */
+    class NetworkException(cause: Throwable) : Exception("Network unavailable.", cause)
+
+    /** True when [t] or any wrapped cause is a connectivity failure. */
+    fun isNetworkError(t: Throwable): Boolean {
+        var current: Throwable? = t
+        var depth = 0
+        while (current != null && depth < 8) {
+            if (current is java.io.IOException) return true
+            if (current.javaClass.simpleName.contains("Network", ignoreCase = true)) return true
+            current = current.cause
+            depth++
+        }
+        return false
+    }
+
+    sealed class ConfigResult {
+        data class Ok(val email: String) : ConfigResult()
+        object NotConfigured : ConfigResult()
+        object Offline : ConfigResult()
+    }
+
     /**
      * The sign-in address. Configuration, not a secret - but it is served by
      * the backend so the hidden screen reveals nothing from the APK.
      */
-    fun adminEmail(context: Context): String? {
-        if (!isConfigured(context)) return null
+    fun adminEmail(context: Context): String? = when (val result = fetchAdminConfig(context)) {
+        is ConfigResult.Ok -> result.email
+        else -> null
+    }
+
+    fun fetchAdminConfig(context: Context): ConfigResult {
+        if (!isConfigured(context)) return ConfigResult.NotConfigured
         return try {
             val response = http("GET", "$baseUrl/v1/config")
-            if (response.code !in 200..299) return null
-            JSONObject(response.body).optString("email").takeIf { it.isNotBlank() }
+            if (response.code !in 200..299) return ConfigResult.NotConfigured
+            val address = JSONObject(response.body).optString("email")
+            if (address.isBlank()) ConfigResult.NotConfigured else ConfigResult.Ok(address)
         } catch (t: Throwable) {
             Log.w(TAG, "config unavailable: ${t.message}")
-            null
+            if (isNetworkError(t)) ConfigResult.Offline else ConfigResult.NotConfigured
         }
     }
 
@@ -214,37 +245,49 @@ object AnalyticsBackend {
     fun fetchMetrics(context: Context, from: String, to: String): List<JSONObject> {
         if (!isConfigured(context)) throw IllegalStateException("Backend is not configured.")
         val user = FirebaseAuth.getInstance().currentUser
-            ?: throw IllegalStateException("Not signed in.")
+            ?: throw NotAuthorizedException()
 
-        var idToken = Tasks.await(
-            user.getIdToken(false), CALL_TIMEOUT_MS.toLong(), TimeUnit.MILLISECONDS
-        ).token
-        var response = http(
-            "GET",
-            "$baseUrl/v1/metrics?from=$from&to=$to",
-            headers = mapOf("Authorization" to "Bearer $idToken")
-        )
-        if (response.code == 401) {
-            // A revoked/expired token: force one refresh, then give up.
-            idToken = Tasks.await(
-                user.getIdToken(true), CALL_TIMEOUT_MS.toLong(), TimeUnit.MILLISECONDS
+        try {
+            var idToken = Tasks.await(
+                user.getIdToken(false), CALL_TIMEOUT_MS.toLong(), TimeUnit.MILLISECONDS
             ).token
-            response = http(
+            var response = http(
                 "GET",
                 "$baseUrl/v1/metrics?from=$from&to=$to",
                 headers = mapOf("Authorization" to "Bearer $idToken")
             )
-        }
-        if (response.code !in 200..299) {
-            throw IllegalStateException("Metrics request failed (${response.code}).")
-        }
+            if (response.code == 401) {
+                // A revoked/expired token: force one refresh, then give up.
+                idToken = Tasks.await(
+                    user.getIdToken(true), CALL_TIMEOUT_MS.toLong(), TimeUnit.MILLISECONDS
+                ).token
+                response = http(
+                    "GET",
+                    "$baseUrl/v1/metrics?from=$from&to=$to",
+                    headers = mapOf("Authorization" to "Bearer $idToken")
+                )
+            }
+            if (response.code == 401 || response.code == 403) {
+                throw NotAuthorizedException()
+            }
+            if (response.code !in 200..299) {
+                throw IllegalStateException("Metrics request failed (${response.code}).")
+            }
 
-        val days = JSONObject(response.body).optJSONArray("days") ?: JSONArray()
-        val out = ArrayList<JSONObject>(days.length())
-        for (i in 0 until days.length()) {
-            days.optJSONObject(i)?.let { out.add(it) }
+            val days = JSONObject(response.body).optJSONArray("days") ?: JSONArray()
+            val out = ArrayList<JSONObject>(days.length())
+            for (i in 0 until days.length()) {
+                days.optJSONObject(i)?.let { out.add(it) }
+            }
+            return out
+        } catch (e: NotAuthorizedException) {
+            throw e
+        } catch (e: java.io.IOException) {
+            throw NetworkException(e)
+        } catch (e: Throwable) {
+            if (isNetworkError(e)) throw NetworkException(e)
+            throw e
         }
-        return out
     }
 
     // -------------------------------------------------------------- admin auth
@@ -254,6 +297,7 @@ object AnalyticsBackend {
         object NotConfigured : SignInResult()
         object NotAdmin : SignInResult()
         object BadCredentials : SignInResult()
+        object Offline : SignInResult()
         data class Error(val message: String) : SignInResult()
     }
 
@@ -291,7 +335,8 @@ object AnalyticsBackend {
         } catch (e: com.google.firebase.auth.FirebaseAuthException) {
             SignInResult.Error(e.message ?: "Sign-in failed")
         } catch (t: Throwable) {
-            SignInResult.Error(t.message ?: "Sign-in failed")
+            if (isNetworkError(t)) SignInResult.Offline
+            else SignInResult.Error(t.message ?: "Sign-in failed")
         }
     }
 

@@ -97,6 +97,10 @@ object GameWindow {
      */
     fun applyCutoutMode(window: Window) {
         try {
+            /* Display cutouts do not exist before API 28, and the field below
+               does not either - writing it threw NoSuchFieldError on Android
+               7/8 (caught, but every launch logged a failure). */
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) return
             val lp = window.attributes
             val mode =
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R)
@@ -164,7 +168,16 @@ object GameWindow {
         try {
             val ctx = window.context
             val wm = ctx.getSystemService(android.content.Context.WINDOW_SERVICE) as? android.view.WindowManager
-            val display = wm?.currentWindowMetrics?.bounds
+            val display = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                wm?.currentWindowMetrics?.bounds
+            } else {
+                wm?.defaultDisplay?.let { d ->
+                    val point = android.graphics.Point()
+                    @Suppress("DEPRECATION")
+                    d.getRealSize(point)
+                    android.graphics.Rect(0, 0, point.x, point.y)
+                }
+            }
             if (display == null) return
             val dw = display.width()
             val dh = display.height()
@@ -307,6 +320,7 @@ object GameWindow {
      */
     fun applyCutoutModeToView(root: android.view.View) {
         try {
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) return
             val lp = root.layoutParams as? WindowManager.LayoutParams ?: return
             val mode =
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R)

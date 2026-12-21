@@ -1,4 +1,4 @@
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools">
     <!-- Shell navigation motion: slide push/pop for activity changes. The task
          open/close (the app appearing from the launcher) stays a dissolve —
          that is not a navigation event. -->
@@ -35,7 +35,7 @@
         <!-- Icon colour for the navigation bar as well. Same bool, so a theme
              flip flips both bars together; the attribute is ignored below
              Android 8.1 (API 27), where the platform has no dark nav icons. -->
-        <item name="android:windowLightNavigationBar">@bool/light_status_bar</item>
+        <item name="android:windowLightNavigationBar" tools:ignore="NewApi">@bool/light_status_bar</item>
         <!-- The window paints the bars itself. Required for statusBarColor /
              navigationBarColor to be honoured on Android 7-14 (they used to be
              applied as a side effect of the deprecated setters that
@@ -71,7 +71,7 @@
          draws into the top cutout. values-v30/themes.xml raises it to ALWAYS
          on Android 11+, so nothing changes on newer phones. -->
     <style name="Theme.Shell" parent="Theme.Shell.Base">
-        <item name="android:windowLayoutInDisplayCutoutMode">shortEdges</item>
+        <item name="android:windowLayoutInDisplayCutoutMode" tools:ignore="NewApi">shortEdges</item>
         <!-- THE SYSTEM BARS, AS RESOURCE VALUES.
              Android 15+ ignores both (edge-to-edge is enforced there and the
              bars are transparent by platform policy). On Android 7.1-14 they
@@ -112,8 +112,8 @@
              covers the status/navigation bar area. GameActivity calls
              enableEdgeToEdge() and then hides the bars itself
              (GameWindow.goImmersive); the theme no longer declares an opt-out. -->
-        <item name="android:enforceStatusBarContrast">false</item>
-        <item name="android:enforceNavigationBarContrast">false</item>
+        <item name="android:enforceStatusBarContrast" tools:ignore="NewApi">false</item>
+        <item name="android:enforceNavigationBarContrast" tools:ignore="NewApi">false</item>
         <!-- THE DISPLAY CUTOUT IS INHERITED FROM Theme.Shell.
              The camera hole of the phone is a CORNER cutout, so in landscape it
              lands on a LONG edge and the platform then letterboxes the game

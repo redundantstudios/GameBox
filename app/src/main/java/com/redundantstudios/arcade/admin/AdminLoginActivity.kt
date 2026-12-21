@@ -112,6 +112,10 @@ class AdminLoginActivity : ThemedActivity() {
                             status.visibility = View.VISIBLE
                             status.text = getString(R.string.analytics_failed)
                         }
+                        AnalyticsBackend.SignInResult.Offline -> {
+                            status.visibility = View.VISIBLE
+                            status.text = getString(R.string.analytics_error_offline)
+                        }
                     }
                 }
             }
@@ -125,12 +129,17 @@ class AdminLoginActivity : ThemedActivity() {
      */
     private fun loadAccountEmail(status: TextView, signIn: View) {
         io.execute {
-            val address = AnalyticsBackend.adminEmail(this)
-            email = address
-            if (address.isNullOrBlank()) {
-                runOnUiThread {
+            when (val config = AnalyticsBackend.fetchAdminConfig(this)) {
+                is AnalyticsBackend.ConfigResult.Ok -> email = config.email
+                AnalyticsBackend.ConfigResult.NotConfigured -> runOnUiThread {
                     status.visibility = View.VISIBLE
                     status.text = getString(R.string.analytics_not_configured)
+                    signIn.isEnabled = false
+                    signIn.alpha = 0.5f
+                }
+                AnalyticsBackend.ConfigResult.Offline -> runOnUiThread {
+                    status.visibility = View.VISIBLE
+                    status.text = getString(R.string.analytics_error_offline)
                     signIn.isEnabled = false
                     signIn.alpha = 0.5f
                 }

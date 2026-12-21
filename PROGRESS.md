@@ -1,5 +1,39 @@
 # Project Progress
 
+## Release 1.5.9 - mandatory-update diagnostics, two new games, Play-recommended fixes - 2026-12-16
+
+`versionCode 16`, `versionName "1.5.9"`. **Upload with In-app update priority = 5**
+(`RELEASE_BUILD_GUIDE.md` §5.4) - that value lives in Play Console, not in the APK.
+
+- **New games:** Tic Tac Toe (1-2 players) and Chonk Voyage (1 player, landscape),
+  both with tile art, `released: 2026-12-15` (pinned + NEW), interstitials, and
+  Chonk's rewarded revive wired to the shell (`chonk-voyage.revive`, kind
+  `revive`). Chonk also gained the in-page back button it never had.
+- **Mandatory update is now diagnosable.** The gate used to decide in silence, so
+  "the panel never came" had no evidence: a priority-0 release, an ineligible
+  track, a sideloaded install and a failed Play query all looked the same.
+  `UpdateGate` / `AppUpdate` now log every check: installer package, Play
+  availability, offered versionCode and priority, and the verdict
+  (`decision: BLOCK` / `CLEAR`). Verified on device with
+  `--es update_override mandatory` (Update Required panel renders, no dismiss)
+  and `optional` (Home opens).
+- **Home/Mode/Settings back gesture fixed.** `onBackPressed()` is not delivered
+  once predictive back is live (targetSdk 36 + gesture navigation), so the
+  override was dead and the back gesture did nothing on the mode pages. Replaced
+  with `OnBackPressedDispatcher` callbacks on the same dissolve transition.
+- **Play-recommended fixes:** `ad_fade_in.xml` / `ad_fade_out.xml` were
+  `<resources><anim>` values-shaped files sitting in `res/anim` - not inflatable
+  animations, so ad transitions fell back to a hard cut; rewritten as `<alpha>`.
+  `fade_in.xml` / `fade_out.xml` dropped the stray non-namespaced `name`
+  attribute; `activity_mode.xml` uses `app:tint`; cutout-mode writes and
+  `RenderProcessGoneDetail` calls are now SDK-guarded (lint `NewApi`).
+- **Analytics dashboard:** entry (7 taps on the footer) and the screen work.
+  Both debug and release builds now compile in the deployed Cloudflare Worker
+  origin (`https://gamebox-analytics.redundantstudios79.workers.dev`) by
+  default; an explicit `-PanalyticsBaseUrl=...` or `ANALYTICS_BASE_URL` still
+  overrides it for another deployment. Offline and expired/unauthorised admin
+  sessions now show clear messages instead of raw network errors.
+
 ## Release 1.5.0 - new games, a 10-day NEW window, Blind Fire fixes - 2026-12-01
 
 `versionCode 7`, `versionName "1.5.0"` - a strict increment from every published build.

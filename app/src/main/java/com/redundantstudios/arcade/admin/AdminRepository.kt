@@ -4,6 +4,7 @@ import android.content.Context
 import android.util.Log
 import com.google.firebase.auth.FirebaseAuth
 import com.redundantstudios.arcade.BuildConfig
+import com.redundantstudios.arcade.R
 import com.redundantstudios.arcade.analytics.AnalyticsBackend
 import com.redundantstudios.arcade.analytics.EventCatalog
 import org.json.JSONObject
@@ -56,7 +57,14 @@ object AdminRepository {
             Load.Ok(days, Metrics.totals(days), localOnly = false)
         } catch (t: Throwable) {
             Log.w(TAG, "cloud load failed: ${t.message}")
-            Load.Error(t.message ?: "Could not load metrics.")
+            val message = when {
+                t is AnalyticsBackend.NotAuthorizedException ->
+                    context.getString(R.string.analytics_error_auth)
+                AnalyticsBackend.isNetworkError(t) ->
+                    context.getString(R.string.analytics_error_offline)
+                else -> context.getString(R.string.analytics_error_generic)
+            }
+            Load.Error(message)
         }
     }
 

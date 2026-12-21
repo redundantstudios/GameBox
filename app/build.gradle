@@ -66,22 +66,32 @@ android {
 // 1.5.8 / 15 moves ModeActivity's requestedOrientation out of its constructor
 // (it crashed with Context.getResources() on a null base context, Play crash
 // cluster from 1.5.2 / 9) and drops the redundant GMS Ads interface keep rule.
-versionCode = 15
-versionName = "1.5.8"
+// 1.5.9 / 16 is the mandatory-update verification build: the gate now logs the
+// raw Play answer (installer, availability, offered code, priority) so a release
+// that does not block can be diagnosed from logcat instead of guessed at. It
+// also carries Tic Tac Toe and Chonk Voyage.
+// Upload this one with In-app update priority = 5 (RELEASE_BUILD_GUIDE.md).
+versionCode = 16
+versionName = "1.5.9"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
         /* CLOUDFLARE BACKEND ORIGIN (free plan; see backend/cloudflare/README.md).
          *
-         * This is public configuration, not a secret, and it is intentionally
-         * NOT compiled in by default: with it blank the app keeps its local
-         * outbox and the hidden screen reports that the backend is not set up.
-         *
-         * Supply it at build time:
-         *   .\gradlew.bat :app:assembleRelease -PanalyticsBaseUrl=https://<worker>.<subdomain>.workers.dev
-         * or set the ANALYTICS_BASE_URL environment variable.
+         * This is public configuration, not a secret. The deployed Worker is
+         * the default for BOTH debug and release builds, so the cloud
+         * analytics pipeline and the admin dashboard are live out of the box.
+         * It can still be pointed at another deployment for development with
+         *   .\gradlew.bat :app:assembleDebug -PanalyticsBaseUrl=https://<worker>.<subdomain>.workers.dev
+         * or by setting the ANALYTICS_BASE_URL environment variable. A blank
+         * override falls back to the deployed Worker rather than shipping an
+         * unconfigured release build.
          */
-        buildConfigField "String", "ANALYTICS_BASE_URL",
-                "\"${(project.findProperty('analyticsBaseUrl') ?: System.getenv('ANALYTICS_BASE_URL') ?: '').toString().trim()}\""
+        def defaultAnalyticsBaseUrl = 'https://gamebox-analytics.redundantstudios79.workers.dev'
+        def analyticsBaseUrl = (project.findProperty('analyticsBaseUrl')
+                ?: System.getenv('ANALYTICS_BASE_URL')
+                ?: defaultAnalyticsBaseUrl).toString().trim()
+        if (analyticsBaseUrl.isEmpty()) analyticsBaseUrl = defaultAnalyticsBaseUrl
+        buildConfigField "String", "ANALYTICS_BASE_URL", "\"${analyticsBaseUrl}\""
     }
 
     // Release signing.

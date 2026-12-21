@@ -47,6 +47,20 @@ class SettingsActivity : ThemedActivity() {
             finish()
         }
 
+        /* Back gesture / hardware back: same behaviour as the on-screen button.
+           onBackPressed() is not delivered once predictive back is enabled, so
+           the override below used to be dead code on modern devices. */
+        onBackPressedDispatcher.addCallback(
+            this,
+            object : androidx.activity.OnBackPressedCallback(true) {
+                override fun handleOnBackPressed() {
+                    ShellAudio.back(this@SettingsActivity)
+                    ShellTransition.close(this@SettingsActivity)
+                    if (!isFinishing) finish()
+                }
+            }
+        )
+
         val swSound = findViewById<SwitchCompat>(R.id.swSound)
         val swMusic = findViewById<SwitchCompat>(R.id.swMusic)
         val swVibe = findViewById<SwitchCompat>(R.id.swVibe)
@@ -193,11 +207,5 @@ class SettingsActivity : ThemedActivity() {
     override fun onPause() {
         super.onPause()
         sync()
-    }
-
-    /** System back / gesture back gets the same dissolve as the on-screen back. */
-    override fun onBackPressed() {
-        ShellTransition.close(this)
-        super.onBackPressed()
     }
 }

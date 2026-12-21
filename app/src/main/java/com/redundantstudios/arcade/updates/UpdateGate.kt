@@ -162,6 +162,7 @@ class UpdateGate(private val activity: FragmentActivity) {
         if (!isInstalledFromPlay()) {
             checkInFlight = false
             SettingsManager.updateRequiredForVersion = 0
+            android.util.Log.d(TAG, "decision: CLEAR (installer is not $PLAY_STORE_PACKAGE - sideload/debug build, in-app update impossible)")
             finish(Result.NotFromPlay)
             return
         }
@@ -170,9 +171,20 @@ class UpdateGate(private val activity: FragmentActivity) {
             checkInFlight = false
             if (activity.isFinishing || activity.isDestroyed) return@inspect
 
+            /* The gate used to decide in silence, so "the panel never came" had
+               no evidence either way: a priority-0 release, a track the player
+               is not on, and a failed Play query all looked identical from the
+               phone. Every branch below now says what it saw first. */
+            android.util.Log.d(
+                TAG,
+                "check: status=${inspection.status} offered=${inspection.offeredVersionCode} " +
+                    "priority=${inspection.priority} installed=${BuildConfig.VERSION_CODE}"
+            )
+
             when (inspection.status) {
                 AppUpdate.Inspection.Status.UpdateAvailable ->
                     if (inspection.priority >= MANDATORY_PRIORITY) {
+                        android.util.Log.d(TAG, "decision: BLOCK (priority ${inspection.priority} >= $MANDATORY_PRIORITY)")
                         if (silent && requiredConfirmed) Unit
                         else block(inspection.offeredVersionCode, resuming = false)
                     } else {
@@ -182,6 +194,7 @@ class UpdateGate(private val activity: FragmentActivity) {
                            left to decide whether to mention it. Clear any
                            stale confirmation from an earlier launch. */
                         SettingsManager.updateRequiredForVersion = 0
+                        android.util.Log.d(TAG, "decision: CLEAR (priority ${inspection.priority} < $MANDATORY_PRIORITY - ordinary release)")
                         if (!silent || locked) finish(Result.Clear)
                     }
 
@@ -255,6 +268,7 @@ class UpdateGate(private val activity: FragmentActivity) {
      * blocks.
      */
     private fun applyDebugOverride(value: String) {
+        android.util.Log.d(TAG, "debug override: $value")
         when (value.lowercase()) {
             "mandatory", "available" ->
                 block(BuildConfig.VERSION_CODE + 1, resuming = false)
@@ -273,6 +287,7 @@ class UpdateGate(private val activity: FragmentActivity) {
     }
 
     companion object {
+        private const val TAG = "UpdateGate"
         private const val PLAY_STORE_PACKAGE = "com.android.vending"
         private const val RESULT_SETTLE_MS = 1_500L
 

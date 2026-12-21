@@ -21,6 +21,9 @@
     <string name="analytics_signing_in">Signing in…</string>
     <string name="analytics_failed">Unable to sign in.</string>
     <string name="analytics_not_configured">Analytics backend is not set up yet.</string>
+    <string name="analytics_error_offline">Can\'t reach the analytics backend. Check your connection and try again.</string>
+    <string name="analytics_error_auth">Sign-in expired or not authorised. Sign out and sign in again.</string>
+    <string name="analytics_error_generic">Could not load analytics data. Try again.</string>
     <string name="analytics_local_preview">Preview this device\'s data (debug)</string>
     <string name="analytics_local_note">Debug build, backend not configured. Numbers below come from this device\'s local outbox only.</string>
 

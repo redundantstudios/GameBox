@@ -93,7 +93,7 @@
                     android:layout_height="20dp"
                     android:importantForAccessibility="no"
                     android:src="@drawable/ic_search"
-                    android:tint="@color/studio_border_dark" />
+                    app:tint="@color/studio_border_dark" />
 
                 <EditText
                     android:id="@+id/searchInput"

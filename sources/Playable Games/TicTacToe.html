@@ -8,17 +8,16 @@
 <title>Tic Tac Toe</title>
 <!--
 STUDIO_GAME_MANIFEST
-{
-  "id": "tic-tac-toe",
-  "title": "Tic Tac Toe",
-  "orientation": "portrait",
-  "minPlayers": 1,
-  "maxPlayers": 2,
-  "aiSupport": true,
-  "online": false,
-  "tileColor": "chalk cyan",
-  "version": 1
-}
+id: tic-tac-toe
+title: Tic Tac Toe
+orientation: portrait
+minPlayers: 1
+maxPlayers: 2
+aiSupport: true
+online: false
+tileColor: #4FD0D8
+version: 1
+released: 2026-12-15
 -->
 <style>
   *,
@@ -1222,6 +1221,7 @@ STUDIO_GAME_MANIFEST
 
   var Studio = (function () {
     var host = null;
+    var interSeq = 0;
 
     function detect() {
       try {
@@ -1271,6 +1271,26 @@ STUDIO_GAME_MANIFEST
       },
       vibrate: function (ms) {
         post('device.vibrate', { duration: ms });
+      },
+      interstitial: function (onDone, placement) {
+        /* The shell exposes NativeBridge.showInterstitial(callbackName,
+           placement). The callback MUST be a name that exists on window or the
+           shell fires into the void and the button looks dead. Each request
+           gets its own name so two overlapping requests cannot overwrite one
+           another. A missing bridge (browser preview) runs the action at once. */
+        var b = (typeof window !== 'undefined') ? window.NativeBridge : null;
+        if (!b || !b.showInterstitial) { if (onDone) onDone(); return; }
+        var n = '__studioInterCb' + (++interSeq);
+        window[n] = function () {
+          try { delete window[n]; } catch (e) {}
+          if (onDone) onDone();
+        };
+        try {
+          b.showInterstitial(n, placement || 'tic-tac-toe.break');
+        } catch (e) {
+          try { delete window[n]; } catch (_) {}
+          if (onDone) onDone();
+        }
       }
     };
 
@@ -2768,19 +2788,17 @@ STUDIO_GAME_MANIFEST
   $('btnRestart').addEventListener('click', function () {
     Sfx.tap();
     Haptics.buzz(10);
-    restart();
+    Studio.interstitial(function () { restart(); }, 'tic-tac-toe.restart');
   });
 
   $('btnAgain').addEventListener('click', function () {
     Sfx.tap();
-    restart();
+    Studio.interstitial(function () { restart(); }, 'tic-tac-toe.rematch');
   });
 
   $('btnMenu').addEventListener('click', function () {
     Sfx.tap();
-    hideModal();
-    clearTaunt();
-    showScreen('menu');
+    Studio.interstitial(function () { hideModal(); clearTaunt(); showScreen('menu'); }, 'tic-tac-toe.menu');
   });
 
   $('btnUndo').addEventListener('click', function () {
