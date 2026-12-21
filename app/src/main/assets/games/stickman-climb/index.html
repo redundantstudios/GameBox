@@ -2076,10 +2076,10 @@ function frame(now){
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
-/* Build the audio graph off the tap path. The shell lifts Chromium's autoplay
-   gate, so the context can be created now; handlers still call audio() as a
-   resume/gesture retry. */
-setTimeout(function(){ try{ audio(); }catch(e){} },180);
+/* Audio is created lazily on the first gesture. Creating the AudioContext from
+   a startup timer blocked the main thread for ~0.8s on the test phone right
+   after first paint (and delayed the shell's reveal); every handler already
+   calls audio(), so the context is built on the first tap instead. */
 
 /* ---------- shell lifecycle ---------- */
 window.Game={

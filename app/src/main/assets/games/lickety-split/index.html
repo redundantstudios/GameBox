@@ -1442,10 +1442,13 @@ buildCloudSprite();
 requestAnimationFrame(frame);
 /* Pre-render the remaining sprites and build the audio graph OUTSIDE the
    initial script run, so the menu paints as early as possible and the first
-   Play tap doesn't pay for any of it. Anything needed sooner is built lazily
-   by its getter; pointer handlers still call initAudio() as a gesture retry. */
-setTimeout(function(){try{buildSprites()}catch(e){}},80);
-setTimeout(function(){if(!AC)try{initAudio()}catch(e){}},220);
+   Play tap doesn't pay for any of it. The timers sit past the shell's reveal
+   (first paint + 140ms grace): at 80/220ms they ran during first paint on a
+   cold WebView and blocked it for hundreds of milliseconds. Anything needed
+   sooner is built lazily by its getter; pointer handlers still call initAudio()
+   as a gesture retry. */
+setTimeout(function(){try{buildSprites()}catch(e){}},650);
+setTimeout(function(){if(!AC)try{initAudio()}catch(e){}},900);
 </script>
 </body>
 </html>
