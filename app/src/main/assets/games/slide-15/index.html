@@ -1142,18 +1142,25 @@ class PuzzleBoard{
     const rec=this.recess;
     rec.addEventListener('pointerdown',e=>{
       if(this.down)return;
-      this.down={id:e.pointerId,x:e.clientX,y:e.clientY,swiped:false};
+      this.down={id:e.pointerId,x:e.clientX,y:e.clientY,swiped:false,idx:this.cellFromEvent(e)};
       e.preventDefault();
       try{rec.setPointerCapture(e.pointerId)}catch(_){}
-      const idx=this.cellFromEvent(e);
-      if(idx>=0&&this.opts.onDown)this.opts.onDown(idx);
+      /* Do not move on pointer-down: a tap that drifts past the swipe
+         threshold would otherwise move once here (onDown) AND again via
+         onSwipe, sliding two tiles at once. Move only once - on tap-up
+         (no swipe) or on the swipe itself. */
     });
     rec.addEventListener('pointermove',e=>{
       if(!this.down||e.pointerId!==this.down.id||this.down.swiped)return;
       const dx=e.clientX-this.down.x,dy=e.clientY-this.down.y;
       if(Math.hypot(dx,dy)>26){this.down.swiped=true;const dir=Math.abs(dx)>Math.abs(dy)?(dx>0?'right':'left'):(dy>0?'down':'up');if(this.opts.onSwipe)this.opts.onSwipe(dir)}
     });
-    const up=e=>{if(this.down&&e.pointerId===this.down.id)this.down=null};
+    const up=e=>{
+      if(this.down&&e.pointerId===this.down.id){
+        if(!this.down.swiped&&this.down.idx>=0&&this.opts.onDown)this.opts.onDown(this.down.idx);
+        this.down=null;
+      }
+    };
     rec.addEventListener('pointerup',up);rec.addEventListener('pointercancel',up);
   }
 }
