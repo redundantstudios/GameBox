@@ -8,8 +8,6 @@ maxPlayers: 1
 aiSupport: none
 online: false
 tileColor: #8AD8E8
-banner: bottom
-bannerBg: #8AD8E8
 version: 1
 released: 2026-12-21
 -->
@@ -550,8 +548,9 @@ function reviveAfterAd(){
  }
  F.x=a.x;F.y=a.y+145;F.vx=0;F.vy=0;F.stun=0;F.safe=3;
  T.st='att';T.anc=a;T.lastAnc=a;T.locked=null;T.fly=null;T.ax=a.x;T.ay=a.y;T.len=145;T.tx=a.x;T.ty=a.y;
- G.camY=clamp(a.y-viewH*.42,0,Math.max(0,G.genY-viewH*.25));
- G.cause='';G.deadStats=null;G.state='play';G.paused=false;
+ G.camY=Math.min(a.y-viewH*.42,Math.max(0,G.genY-viewH*.25));
+ G.cause='';G.deadStats=null;G.state='play';G.paused=false;G.ts=1;G.shake=0;G.flash=0;G.combo=1;G.comboT=0;G.started=false;G.runT=0;G.pondGo=0;G.floodY=150;G.h=0;G.score=0;G.fliesEaten=0;G.bestCombo=1;
+ G.parts.length=0;G.floats.length=0;F.eat=0;G.eyeT=0;G.eyeDur=0;G.eyeX=0;
  setBanner(true);
  eDead.classList.add('hidden');eHud.classList.remove('hidden');
  updateHUD();
@@ -1442,10 +1441,13 @@ buildCloudSprite();
 requestAnimationFrame(frame);
 /* Pre-render the remaining sprites and build the audio graph OUTSIDE the
    initial script run, so the menu paints as early as possible and the first
-   Play tap doesn't pay for any of it. Anything needed sooner is built lazily
-   by its getter; pointer handlers still call initAudio() as a gesture retry. */
-setTimeout(function(){try{buildSprites()}catch(e){}},80);
-setTimeout(function(){if(!AC)try{initAudio()}catch(e){}},220);
+   Play tap doesn't pay for any of it. The timers sit past the shell's reveal
+   (first paint + 140ms grace): at 80/220ms they ran during first paint on a
+   cold WebView and blocked it for hundreds of milliseconds. Anything needed
+   sooner is built lazily by its getter; pointer handlers still call initAudio()
+   as a gesture retry. */
+setTimeout(function(){try{buildSprites()}catch(e){}},650);
+setTimeout(function(){if(!AC)try{initAudio()}catch(e){}},900);
 </script>
 </body>
 </html>

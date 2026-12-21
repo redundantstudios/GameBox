@@ -332,6 +332,17 @@ class GameActivity : AppCompatActivity() {
          */
         const val REVEAL_GRACE_MS = 140L
 
+        /**
+         * Delay after reveal before the AdMob SDK is first touched. Starting it
+         * in onCreate put MobileAds class-loading (~0.4s) in front of the first
+         * frame; starting it 200ms after reveal collided with the games' own
+         * deferred prewarm work and still froze the menu for ~20 frames. A
+         * longer delay leaves the revealed menu running smoothly first; any ad
+         * request before then (e.g. the player taps Play) initialises it on
+         * demand via ensureAdManager().
+         */
+        const val AD_INIT_DELAY_MS = 1500L
+
         /* The old "hide the game's flat page background" injection is gone on
            purpose. It rewrote every game's own <body> background to transparent,
            which flattened each game onto whatever colour the window happened to
@@ -407,6 +418,15 @@ class GameActivity : AppCompatActivity() {
            The part it still needs is "span the display", which
            GameWindow.goEdgeToEdge does just below, before setContentView - the
            moment that actually matters for measuring the WebView. */
+        // Defensive: GameActivity can be cold-started directly (deep link/adb) — settings must exist.
+        // MUST run before super.onCreate(): AppCompat applies the night mode when the
+        // delegate is created during super.onCreate(). Calling applyTheme() after that
+        // changes the mode under a live delegate and makes Android relaunch the activity
+        // once from scratch, throwing away the first AdMob/WebView setup and reloading
+        // the game (the duplicate "Schedule relaunch activity" on cold launch).
+        com.redundantstudios.arcade.util.SettingsManager.init(this)
+        com.redundantstudios.arcade.util.SettingsManager.applyTheme()
+
         super.onCreate(savedInstanceState)
 
         // The game must cover the WHOLE display. This has to happen BEFORE
@@ -414,17 +434,15 @@ class GameActivity : AppCompatActivity() {
         // window and the game sits below the status bar with a dead band above it.
         GameWindow.goEdgeToEdge(window)
 
-        // Defensive: GameActivity can be cold-started directly (deep link/adb) — settings must exist
-        com.redundantstudios.arcade.util.SettingsManager.init(this)
-        com.redundantstudios.arcade.util.SettingsManager.applyTheme()
-
         // Debug builds only. Leaving this on in release lets anyone with USB
         // debugging inspect the game WebView and the NativeBridge surface.
         WebView.setWebContentsDebuggingEnabled(BuildConfig.DEBUG)
 
-        adMobManager = AdMobManager(this)
-        adMobManager.loadRewardedAd()
-        adMobManager.loadInterstitialAd()
+        /* AdMob is initialised lazily, AFTER the first frame/reveal (see
+           ensureAdManager). MobileAds.setRequestConfiguration() triggers the
+           SDK's first class loading on the UI thread (~0.4s on the test phone);
+           running it in onCreate put a skipped-frames burst in front of the
+           window's first draw. */
 
         /* A new game means new per-game ad caps: a fresh 5 rewarded / 1 revive
            for THIS game, while the app-wide interstitial clock keeps running so
@@ -550,12 +568,11 @@ val bannerEdge = currentGame?.bannerEdge
             // being covered. An OVERLAY_TOP is added to contentHost instead, so
             // it costs the game nothing.
             if (bannerEdge == BannerEdge.TOP) rootLayout.addView(bannerPlaceholder)
-            /* Register it HERE, not on the first show. preloadBanner() runs at
-               game open, before the game has asked to show anything, and it had
-               nothing to attach the AdView to - so the preload silently did
-               nothing and the first request only went out when the run started,
-               which is the lag it was meant to remove. */
-            adMobManager.setBannerPlaceholder(bannerPlaceholder)
+            /* The placeholder is registered with AdMobManager when the manager
+               is created after reveal (see ensureAdManager), not here. Registering
+               it on first show only was the old bug; keeping it in the layout
+               while the manager starts later preserves both the slot and the
+               preload timing without paying for the SDK before the first frame. */
         }
 
         webView = WebView(this).apply {
@@ -777,7 +794,7 @@ val bannerEdge = currentGame?.bannerEdge
                         Log.w(TAG_TIME, "renderer cleanup failed: ${e.message}")
                     }
                     try {
-                        adMobManager.destroy()
+                        if (::adMobManager.isInitialized) adMobManager.destroy()
                     } catch (e: Throwable) {
                         Log.w(TAG_TIME, "ad teardown after renderer loss failed: ${e.message}")
                     }
@@ -849,7 +866,6 @@ val bannerEdge = currentGame?.bannerEdge
                     android.view.Gravity.TOP
                 )
             )
-            adMobManager.setBannerOverlay(true)
         }
         /* A RIGHT strip stands on its end against the right-hand edge. It is laid
            over the frame rather than into rootLayout, and the WebView is inset by
@@ -877,15 +893,7 @@ val bannerEdge = currentGame?.bannerEdge
                     android.view.Gravity.END
                 )
             )
-            adMobManager.setBannerVertical(true)
         }
-        /* Ask for the banner's ad NOW rather than when the game asks to show it.
-           The strip's first request used to go out at the start of a run, so the
-           ad was still arriving while the player was already playing, and the
-           SDK's first setup runs on the UI thread - which read as a hitch right
-           at the beginning of every run. Nothing is happening yet at this point
-           in the open, so it is the right moment to spend it. */
-        if (bannerEdge != null) adMobManager.preloadBanner()
         setContentView(contentHost)
         /* The display-cutout declaration has to be pushed into the view root
            once the hierarchy is on screen - that is where the frame is
@@ -964,7 +972,7 @@ val bannerEdge = currentGame?.bannerEdge
                    over" signal. Nothing is lost: a dismissal without an earlier
                    earn still reports "closed". */
                 var rewardEarned = false
-                adMobManager.showRewardedAd(
+                ensureAdManager().showRewardedAd(
                     onRewardEarned = {
                         rewardEarned = true
                         AdPolicy.onRewardedEarned(
@@ -994,7 +1002,7 @@ val bannerEdge = currentGame?.bannerEdge
             // "no internet" dialog) and let the game carry on. A policy denial
             // was already released as "skipped" in NativeBridge.
             runAdOrExplainOffline(callback, explain = false) {
-                adMobManager.showInterstitialAd(
+                ensureAdManager().showInterstitialAd(
                     onAdClosed = {
                         /* NOTE: the interstitial gap is recorded inside
                            AdMobManager only when the ad's full-screen content
@@ -1049,14 +1057,14 @@ val bannerEdge = currentGame?.bannerEdge
                 // A game can ask for the strip while the screen is already
                 // going away; the ad manager and slot are gone by then.
                 if (webViewDead || isFinishing || isDestroyed) return@runOnUiThread
-                if (!::adMobManager.isInitialized) return@runOnUiThread
                 val slot = bannerPlaceholder ?: return@runOnUiThread
-                adMobManager.setBannerBackdrop(bannerBackdrop())
+                val manager = ensureAdManager()
+                manager.setBannerBackdrop(bannerBackdrop())
                 if (show) {
-                    adMobManager.setBannerPlaceholder(slot)
-                    adMobManager.showBanner()
+                    manager.setBannerPlaceholder(slot)
+                    manager.showBanner()
                 } else {
-                    adMobManager.hideBanner()
+                    manager.hideBanner()
                 }
             }
         }
@@ -1118,6 +1126,36 @@ val bannerEdge = currentGame?.bannerEdge
         if (!force && (!pageReady || !paintSeen)) return
         canvasShown = true
         Log.d(TAG_TIME, "reveal +${sinceLaunch()}ms (force=$force)")
+        gameRoot.postDelayed({
+            if (webViewDead || closing || isFinishing || isDestroyed) return@postDelayed
+            if (!::adMobManager.isInitialized) ensureAdManager()
+        }, AD_INIT_DELAY_MS)
+    }
+
+    /**
+     * Creates the AdMobManager and starts its preloads. Called shortly after
+     * the game is visible, or on demand if a game asks for an ad before then.
+     *
+     * The rewarded and interstitial loads are deliberately NOT started here:
+     * each one runs UI-thread SDK setup (~0.3-0.6s) that freezes the revealed
+     * menu, so they are loaded on demand the first time a game actually asks
+     * for one (showRewardedAd / showInterstitialAd both fall back to loading).
+     * Only the banner preload runs at startup - it is fast and the strip needs
+     * the ad cached by the time play begins.
+     */
+    private fun ensureAdManager(): AdMobManager {
+        if (::adMobManager.isInitialized) return adMobManager
+        val manager = AdMobManager(this)
+        adMobManager = manager
+        val edge = currentGame?.bannerEdge
+        bannerPlaceholder?.let { slot ->
+            manager.setBannerPlaceholder(slot)
+            manager.setBannerBackdrop(bannerBackdrop())
+        }
+        if (edge?.isOverlay == true) manager.setBannerOverlay(true)
+        if (edge?.isVertical == true) manager.setBannerVertical(true)
+        if (edge != null) manager.preloadBanner()
+        return manager
     }
 
     /**
@@ -1418,8 +1456,10 @@ val bannerEdge = currentGame?.bannerEdge
            backgrounded comes back silent. */
         webView.evaluateJavascript(
             "window.__studioSuspendAudioAll && window.__studioSuspendAudioAll(false);", null)
-        adMobManager.loadRewardedAd()
-        adMobManager.loadInterstitialAd()
+        if (::adMobManager.isInitialized) {
+            adMobManager.loadRewardedAd()
+            adMobManager.loadInterstitialAd()
+        }
         /* Debug builds only (AdDebugBadge returns immediately otherwise). The
            interstitial countdown is drawn by the SHELL over the game WebView so
            it covers every game from one implementation, instead of a badge that
