@@ -8,8 +8,6 @@ maxPlayers: 1
 aiSupport: none
 online: false
 tileColor: #8AD8E8
-banner: bottom
-bannerBg: #2E9BC9
 version: 1
 released: 2026-12-21
 -->
@@ -550,8 +548,9 @@ function reviveAfterAd(){
  }
  F.x=a.x;F.y=a.y+145;F.vx=0;F.vy=0;F.stun=0;F.safe=3;
  T.st='att';T.anc=a;T.lastAnc=a;T.locked=null;T.fly=null;T.ax=a.x;T.ay=a.y;T.len=145;T.tx=a.x;T.ty=a.y;
- G.camY=clamp(a.y-viewH*.42,0,Math.max(0,G.genY-viewH*.25));
- G.cause='';G.deadStats=null;G.state='play';G.paused=false;
+ G.camY=Math.min(a.y-viewH*.42,Math.max(0,G.genY-viewH*.25));
+ G.cause='';G.deadStats=null;G.state='play';G.paused=false;G.ts=1;G.shake=0;G.flash=0;G.combo=1;G.comboT=0;G.started=false;G.runT=0;G.pondGo=0;G.floodY=150;G.h=0;G.score=0;G.fliesEaten=0;G.bestCombo=1;
+ G.parts.length=0;G.floats.length=0;F.eat=0;G.eyeT=0;G.eyeDur=0;G.eyeX=0;
  setBanner(true);
  eDead.classList.add('hidden');eHud.classList.remove('hidden');
  updateHUD();
