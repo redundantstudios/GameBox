@@ -1,0 +1,37 @@
+GAMEBOX 1.5.1 - AGP 9.0 Recommendation Response
+
+Play Console recommendation: "Upgrade your Android Gradle plug-in to version 9.0 or higher" (R8 optimisation / memory/performance improvement)
+
+Current state:
+- AGP: 8.7.3 (required for compileSdk 36 support - AGP 8.2.2 could not compile SDK 36)
+- Kotlin: 1.9.24
+- Policy: "Do not upgrade major dependencies without checking compatibility; do not upgrade AGP merely to silence a recommendation."
+
+Why AGP 9.0 is NOT being upgraded:
+
+1. AGP 9.0 typically requires Kotlin 2.0+
+   - Kotlin 2.0 introduces significant breaking changes
+   - Would cascade to Kotlin stdlib, compiler, build pipeline
+   - Not approved without explicit decision (per project policy)
+
+2. Not "merely to silence a recommendation"
+   - Project policy explicitly says: "do not upgrade AGP merely to silence a recommendation"
+   - Upgrades require compatibility verification, not just Play Console warning clearance
+
+3. R8 optimisation already addressed
+   - Problem 2 fix: Material 1.11.0 -> 1.14.0 (guards deprecated API calls on API 35+)
+   - Problem 2 fix: Proguard rule narrowing (removes EdgeToEdgeUtils from release DEX)
+   - minifyEnabled true, shrinkResources true already enabled
+   - Custom proguard-rules.pro with necessary keeps (NativeBridge, XML views, etc.)
+   - :app:minifyReleaseWithR8 succeeds - verified
+
+4. AGP 8.7.3 was chosen specifically
+   - "AGP 8.2.2 refused compileSdk 34" / "8.7.3 is the first line that compiles against android-36"
+   - Upgrading would risk breaking the build target (compileSdk 36 / minSdk 24)
+
+Recommended action: Do not upgrade AGP merely to clear this Play Console recommendation.
+The R8 optimisation improvements from Problem 2 (Material upgrade, proguard narrowing) already
+address the underlying causes. If Play Console requires AGP 9.0 for new app uploads, that
+would be a separate decision requiring full compatibility testing and approval.
+
+No AGP upgrade will be performed without explicit approval and compatibility verification.
