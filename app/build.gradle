@@ -74,8 +74,11 @@ android {
 // whole-package `com.google.android.gms.internal.**` keep rule, and the app's
 // own broad ad/Firebase/UI keeps are gone. Release mapping obfuscation rises
 // from ~22% to ~86% and the remaining classes drop from 12,009 to ~7,000.
-versionCode = 17
-versionName = "1.5.10"
+// 1.5.11 / 18 adds Pipe Connect and Parking Panic, and fixes the Play vitals
+// ANR in UpdateCheckWorker: its Play callback runs on the main thread and was
+// blocking there on a CountDownLatch (main tid Timed Waiting in doWork).
+versionCode = 18
+versionName = "1.5.11"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
         /* CLOUDFLARE BACKEND ORIGIN (free plan; see backend/cloudflare/README.md).
