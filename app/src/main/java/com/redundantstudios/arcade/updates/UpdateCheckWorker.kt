@@ -29,35 +29,35 @@ class UpdateCheckWorker(
         if (!SettingsManager.newsEnabled) return Result.success()
 
         /* Play's callbacks are posted to the main thread. This worker runs on
-           WorkManager's background thread, so it can wait for them without
-           blocking the UI.
+           WorkManager's background thread, so it is the only thread allowed
+           to wait here. Never block inside the callbacks: an earlier version
+           awaited a latch inside AppUpdate.check's callback, which runs on the
+           main thread, and Play vitals recorded ANRs in
+           UpdateCheckWorker.doWork (main thread Timed Waiting in await).
 
-           The old code returned Result.success() immediately, before the check
-           had even reached Play, so WorkManager believed the job was done and
-           could not retry a real failure. Waiting here makes the result honest;
-           the timeouts stop a silent Play Store from hanging the worker. */
+           The notice needs two async answers: is an update available, and if
+           so what versionCode is on offer. `finished` is counted down only
+           after both steps are done (or anything other than Available comes
+           back); the worker thread waits with a timeout so a silent Play
+           Store cannot pin the job. */
         val finished = CountDownLatch(1)
         AppUpdate.check(context) { state ->
-            try {
-                if (state == AppUpdate.State.Available) {
-                    val versionKnown = CountDownLatch(1)
-                    AppUpdate.availableVersionCode(context) { offered ->
-                        try {
-                            // Already offered in-app for this release, or already announced.
-                            if (offered > 0 &&
-                                SettingsManager.updatePromptedVersion != offered &&
-                                SettingsManager.updateNotifiedVersion != offered
-                            ) {
-                                SettingsManager.updateNotifiedVersion = offered
-                                ArcadeNotifier.postUpdateAvailable(context, force = true)
-                            }
-                        } finally {
-                            versionKnown.countDown()
+            if (state == AppUpdate.State.Available) {
+                AppUpdate.availableVersionCode(context) { offered ->
+                    try {
+                        // Already offered in-app for this release, or already announced.
+                        if (offered > 0 &&
+                            SettingsManager.updatePromptedVersion != offered &&
+                            SettingsManager.updateNotifiedVersion != offered
+                        ) {
+                            SettingsManager.updateNotifiedVersion = offered
+                            ArcadeNotifier.postUpdateAvailable(context, force = true)
                         }
+                    } finally {
+                        finished.countDown()
                     }
-                    versionKnown.await(15, TimeUnit.SECONDS)
                 }
-            } finally {
+            } else {
                 finished.countDown()
             }
         }
