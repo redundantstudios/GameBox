@@ -177,20 +177,35 @@ class UpdateGate(private val activity: FragmentActivity) {
             return
         }
 
-        AppUpdate.inspect(activity) { inspection ->
-            checkInFlight = false
-            if (activity.isFinishing || activity.isDestroyed) return@inspect
+        /* Both answers are asked IN PARALLEL, not one after the other: the
+           floor fetch used to start inside Play's callback, which stacked
+           the two timeouts (12s + 4s) onto a slow launch. Started together,
+           the slowest single answer is the wait, and a backend that is
+           down costs nothing that was not already being paid to Play. */
+        var playAnswer: AppUpdate.Inspection? = null
+        var floorAnswer: UpdatePolicy.Policy? = null
 
-            /* The second opinion: the backend's minimum versionCode. This is
-               what covers the window where Play's own priority is still
-               cached at 0 on the device while the release is actually a
-               priority-5 rollout. Asked in parallel with Play, combined
-               below; both answers are cheap. */
-            UpdatePolicy.fetch(BuildConfig.ANALYTICS_BASE_URL) { policy ->
-                activity.runOnUiThread {
-                    if (activity.isFinishing || activity.isDestroyed) return@runOnUiThread
-                    decide(inspection, policy, silent)
-                }
+        fun combineIfReady() {
+            val inspection = playAnswer ?: return
+            val policy = floorAnswer ?: return
+            checkInFlight = false
+            activity.runOnUiThread {
+                if (activity.isFinishing || activity.isDestroyed) return@runOnUiThread
+                decide(inspection, policy, silent)
+            }
+        }
+
+        AppUpdate.inspect(activity) { inspection ->
+            synchronized(this) {
+                playAnswer = inspection
+                combineIfReady()
+            }
+        }
+
+        UpdatePolicy.fetch(BuildConfig.ANALYTICS_BASE_URL) { policy ->
+            synchronized(this) {
+                floorAnswer = policy
+                combineIfReady()
             }
         }
     }
