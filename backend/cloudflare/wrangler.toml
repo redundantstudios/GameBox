@@ -39,7 +39,7 @@ ENVIRONMENT = "production"
 # alone decides). Bump this to a released versionCode when an update must be
 # mandatory from the first minute - Play's own priority takes up to ~24h to
 # propagate through every device's Play Store cache.
-MIN_VERSION_CODE = "20"
+MIN_VERSION_CODE = "19"
 
 # Local integration tests only. auth.js ALSO requires the request host to be
 # localhost, so this cannot bypass checks on a deployed Worker even if left on.
