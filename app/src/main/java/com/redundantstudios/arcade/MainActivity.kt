@@ -40,6 +40,10 @@ class MainActivity : ThemedActivity() {
     private var updateCoordinator: UpdateCoordinator? = null
     private var updateGate: UpdateGate? = null
 
+    /** Result launcher for the optional (FLEXIBLE) update flow. */
+    private lateinit var flexibleUpdateLauncher:
+        androidx.activity.result.ActivityResultLauncher<androidx.activity.result.IntentSenderRequest>
+
     /**
      * True only once the update gate has opened and Home has actually been
      * inflated. Every normal feature hangs off this: before it flips, there is
@@ -87,8 +91,13 @@ class MainActivity : ThemedActivity() {
         setContentView(R.layout.activity_update_gate)
         applyShellBackground()
 
-        // Registers the update ActivityResult launcher, so it must be built
-        // during onCreate rather than lazily.
+        // Registers the update ActivityResult launchers, so they must be built
+        // during onCreate rather than lazily. The flexible launcher backs the
+        // skippable optional-update dialog; Play returns to it after the
+        // download finishes and restarts the app itself.
+        flexibleUpdateLauncher = registerForActivityResult(
+            androidx.activity.result.contract.ActivityResultContracts.StartIntentSenderForResult()
+        ) { }
         updateCoordinator = UpdateCoordinator(this)
         pendingRoute = intent?.getStringExtra(EXTRA_NOTIF_ROUTE)
 
@@ -118,9 +127,43 @@ class MainActivity : ThemedActivity() {
             UpdateGate.Result.Clear,
             UpdateGate.Result.NotFromPlay -> showHome()
 
+            is UpdateGate.Result.Optional -> {
+                // Ordinary release: Home opens as normal, and the skippable
+                // "update ready" dialog follows it once per offered version.
+                showHome()
+                maybeOfferOptionalUpdate(result.offeredVersionCode)
+            }
+
             is UpdateGate.Result.Required -> showUpdateRequired(result.resuming)
             UpdateGate.Result.Unreachable -> showCheckFailed()
         }
+    }
+
+    /**
+     * An ordinary (priority < 4) release is on offer. Tell the player once per
+     * offered versionCode, with a dialog they can dismiss and keep playing.
+     * This is deliberately NOT the mandatory gate: no lock-out, no retries.
+     */
+    private fun maybeOfferOptionalUpdate(offeredVersionCode: Int) {
+        if (offeredVersionCode <= 0) return
+        if (SettingsManager.updatePromptedVersion == offeredVersionCode) return
+        SettingsManager.updatePromptedVersion = offeredVersionCode
+
+        val dialog = android.app.AlertDialog.Builder(this)
+            .setTitle(R.string.update_title)
+            .setMessage(R.string.update_body)
+            .setPositiveButton(R.string.update_now) { _, _ ->
+                /* FLEXIBLE is the right type for an optional update: it
+                   downloads while the player keeps playing, and Play restarts
+                   the app to finish. Play owns the whole flow from here. */
+                com.redundantstudios.arcade.updates.AppUpdate.startFlexible(this, flexibleUpdateLauncher)
+            }
+            .setNegativeButton(R.string.update_later, null)
+            .setCancelable(true)
+            .create()
+        // A dialog may only attach to a live activity; a Home screen that is
+        // already going away must not throw BadTokenException.
+        if (!isFinishing && !isDestroyed) dialog.show()
     }
 
     /**

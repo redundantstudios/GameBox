@@ -259,6 +259,36 @@ async function handleConfig(env) {
   return json({ email: env.ADMIN_EMAIL });
 }
 
+/**
+ * Public minimum-version policy for the mandatory update gate.
+ *
+ * Play's inAppUpdatePriority propagates through the Play Store app's
+ * metadata cache, which can lag a rollout by up to ~24 hours - during
+ * that window every device reads priority 0 and the app-side gate lets
+ * an outdated build through. This endpoint is the independent, instant
+ * answer: set MIN_VERSION_CODE to the versionCode a release must have,
+ * and every client that can reach the Worker sees it immediately.
+ *
+ * Public by design: it carries no user data, no identifiers, nothing
+ * per-request. A bare number, cacheable at the edge.
+ *
+ * Change it with `npx wrangler deploy` after editing MIN_VERSION_CODE in
+ * wrangler.toml (a var, not a secret).
+ */
+async function handleAppConfig(env) {
+  const minVersionCode = Number(env.MIN_VERSION_CODE) || 0;
+  return new Response(JSON.stringify({ minVersionCode }), {
+    status: 200,
+    headers: {
+      "Content-Type": "application/json; charset=utf-8",
+      // Short shared edge cache: instant for the fleet, but a changed
+      // value reaches every device within a minute of a deploy.
+      "Cache-Control": "public, max-age=60",
+      "X-Content-Type-Options": "nosniff",
+    },
+  });
+}
+
 export default {
   async fetch(request, env) {
     try {
@@ -269,6 +299,9 @@ export default {
       }
       if (request.method === "GET" && url.pathname === "/v1/config") {
         return handleConfig(env);
+      }
+      if (request.method === "GET" && url.pathname === "/v1/app-config") {
+        return handleAppConfig(env);
       }
       if (request.method === "POST" && url.pathname === "/v1/ingest") {
         return await handleIngest(request, env);
