@@ -14,12 +14,15 @@ import com.redundantstudios.arcade.util.SettingsManager
  *
  * The rules:
  *
- *  - Play confirms a newer version AND marks it high priority (>= 4) -> the
+ *  - Play confirms a newer version AND (marks it high priority (>= 4) OR the
+ *    backend floor [UpdatePolicy] is above the running versionCode) -> the
  *    gate closes. The "Update Required" screen is the only UI; there is no
- *    dismiss or skip.
+ *    dismiss or skip. The backend floor covers the window where Play's own
+ *    priority is still metadata-cached at 0 on the device.
  *  - Play confirms a newer version that is NOT high priority -> the gate
- *    opens. An ordinary release must never interrupt play; the optional
- *    notification path decides whether to mention it.
+ *    opens, and the player is told about the update ONCE per offered release
+ *    with a skippable dialog ([Result.Optional]). They may update or keep
+ *    playing; an ordinary release must never lock anybody out.
  *  - Play says this is the newest   -> the gate opens and Home behaves exactly
  *    as before.
  *  - Play cannot be asked           -> show "Unable to Check for Updates" with
@@ -42,6 +45,13 @@ class UpdateGate(private val activity: FragmentActivity) {
 
         /** Not a Play install, so no in-app update is possible. Treated as clear. */
         data object NotFromPlay : Result
+
+        /**
+         * A newer ordinary release (priority < [MANDATORY_PRIORITY]) is on
+         * offer. Home opens as normal; the caller shows the skippable
+         * "update ready" dialog once per offered versionCode.
+         */
+        data class Optional(val offeredVersionCode: Int) : Result
 
         /** Play confirmed a newer version is available. Keep the gate closed. */
         data class Required(
@@ -171,54 +181,110 @@ class UpdateGate(private val activity: FragmentActivity) {
             checkInFlight = false
             if (activity.isFinishing || activity.isDestroyed) return@inspect
 
-            /* The gate used to decide in silence, so "the panel never came" had
-               no evidence either way: a priority-0 release, a track the player
-               is not on, and a failed Play query all looked identical from the
-               phone. Every branch below now says what it saw first. */
-            android.util.Log.d(
-                TAG,
-                "check: status=${inspection.status} offered=${inspection.offeredVersionCode} " +
-                    "priority=${inspection.priority} installed=${BuildConfig.VERSION_CODE}"
-            )
+            /* The second opinion: the backend's minimum versionCode. This is
+               what covers the window where Play's own priority is still
+               cached at 0 on the device while the release is actually a
+               priority-5 rollout. Asked in parallel with Play, combined
+               below; both answers are cheap. */
+            UpdatePolicy.fetch(BuildConfig.ANALYTICS_BASE_URL) { policy ->
+                activity.runOnUiThread {
+                    if (activity.isFinishing || activity.isDestroyed) return@runOnUiThread
+                    decide(inspection, policy, silent)
+                }
+            }
+        }
+    }
 
-            when (inspection.status) {
-                AppUpdate.Inspection.Status.UpdateAvailable ->
-                    if (inspection.priority >= MANDATORY_PRIORITY) {
-                        android.util.Log.d(TAG, "decision: BLOCK (priority ${inspection.priority} >= $MANDATORY_PRIORITY)")
-                        if (silent && requiredConfirmed) Unit
-                        else block(inspection.offeredVersionCode, resuming = false)
-                    } else {
-                        /* An ordinary release. Play offers it, but it is not
-                           designated mandatory, so Home opens exactly as it
-                           always did and the optional notification path is
-                           left to decide whether to mention it. Clear any
-                           stale confirmation from an earlier launch. */
-                        SettingsManager.updateRequiredForVersion = 0
-                        android.util.Log.d(TAG, "decision: CLEAR (priority ${inspection.priority} < $MANDATORY_PRIORITY - ordinary release)")
-                        if (!silent || locked) finish(Result.Clear)
-                    }
+    /**
+     * Combines Play's answer with the backend floor into one decision.
+     *
+     * The floor treats "update available" and "in progress" the same: either
+     * way a newer build exists that the player must move to. Everything else
+     * - up to date, check failed, sideloaded - is Play's word alone, because
+     * the floor can only ever say "at least X", not "there is an update".
+     *
+     * An unreachable backend must never brick the app: a fetch that fails
+     * reports minVersionCode 0, which leaves Play's verdict untouched.
+     */
+    private fun decide(
+        inspection: AppUpdate.Inspection,
+        policy: UpdatePolicy.Policy,
+        silent: Boolean
+    ) {
+        val serverFloorBlocks =
+            policy.minVersionCode > BuildConfig.VERSION_CODE &&
+                (inspection.status == AppUpdate.Inspection.Status.UpdateAvailable ||
+                    inspection.status == AppUpdate.Inspection.Status.InProgress)
 
-                AppUpdate.Inspection.Status.InProgress ->
+        /* The gate used to decide in silence, so "the panel never came" had
+           no evidence either way: a priority-0 release, a track the player
+           is not on, and a failed Play query all looked identical from the
+           phone. Every branch below now says what it saw first. */
+        android.util.Log.d(
+            TAG,
+            "check: status=${inspection.status} offered=${inspection.offeredVersionCode} " +
+                "priority=${inspection.priority} serverFloor=${policy.minVersionCode} " +
+                "installed=${BuildConfig.VERSION_CODE}"
+        )
+
+        when (inspection.status) {
+            AppUpdate.Inspection.Status.UpdateAvailable ->
+                if (inspection.priority >= MANDATORY_PRIORITY || serverFloorBlocks) {
+                    android.util.Log.d(TAG, "decision: BLOCK (priority ${inspection.priority}, serverFloor=${policy.minVersionCode})")
                     if (silent && requiredConfirmed) Unit
-                    else block(inspection.offeredVersionCode, resuming = true)
-
-                AppUpdate.Inspection.Status.UpToDate -> {
+                    else block(inspection.offeredVersionCode, resuming = false)
+                } else {
+                    /* An ordinary release. Play offers it, but it is not
+                       designated mandatory, so Home opens exactly as it
+                       always did. The player is told about the update
+                       ONCE per offered versionCode (updatePromptedVersion),
+                       with a dialog they may accept or dismiss. A silent
+                       re-check must not re-ask, and a locked screen (a
+                       stale mandatory confirmation) stays put. */
                     SettingsManager.updateRequiredForVersion = 0
-                    if (!silent || locked) finish(Result.Clear)
+                    android.util.Log.d(TAG, "decision: CLEAR (priority ${inspection.priority} < $MANDATORY_PRIORITY - ordinary release)")
+                    if (silent) {
+                        if (locked) finish(Result.Clear)
+                    } else {
+                        /* Once per offered release: a versionCode already
+                           asked about opens Home without another dialog,
+                           exactly as if nothing was on offer. */
+                        if (inspection.offeredVersionCode > 0 &&
+                            SettingsManager.updatePromptedVersion ==
+                            inspection.offeredVersionCode
+                        ) {
+                            finish(Result.Clear)
+                        } else {
+                            finish(Result.Optional(inspection.offeredVersionCode))
+                        }
+                    }
                 }
 
-                AppUpdate.Inspection.Status.Failed -> {
-                    if (SettingsManager.updateRequiredForVersion ==
-                        BuildConfig.VERSION_CODE
-                    ) {
-                        // We already confirmed it; an offline check does not
-                        // make the requirement disappear.
-                        if (!(silent && requiredConfirmed)) {
-                            block(offeredVersionCode = 0, resuming = false)
-                        }
-                    } else {
-                        if (!silent) finish(Result.Unreachable)
+            AppUpdate.Inspection.Status.InProgress ->
+                if (silent && requiredConfirmed) Unit
+                else block(inspection.offeredVersionCode, resuming = true)
+
+            AppUpdate.Inspection.Status.UpToDate -> {
+                /* The floor cannot upgrade "up to date" into a block on its
+                   own - but a floor above the running version while Play
+                   says nothing is available should not happen (the floor is
+                   only ever set to an already-released versionCode). Trust
+                   Play here; the next launch re-asks both. */
+                SettingsManager.updateRequiredForVersion = 0
+                if (!silent || locked) finish(Result.Clear)
+            }
+
+            AppUpdate.Inspection.Status.Failed -> {
+                if (SettingsManager.updateRequiredForVersion ==
+                    BuildConfig.VERSION_CODE
+                ) {
+                    // We already confirmed it; an offline check does not
+                    // make the requirement disappear.
+                    if (!(silent && requiredConfirmed)) {
+                        block(offeredVersionCode = 0, resuming = false)
                     }
+                } else {
+                    if (!silent) finish(Result.Unreachable)
                 }
             }
         }
@@ -263,9 +329,13 @@ class UpdateGate(private val activity: FragmentActivity) {
     /**
      * QA only, debug builds only. `adb shell am start ... --es update_override
      * mandatory` (also `optional`, `available`, `inprogress`, `error`,
-     * `notplay`). `available` is kept as an alias for `mandatory` so existing
-     * QA scripts keep working; `optional` proves an ordinary release never
-     * blocks.
+     * `notplay`, `floor`). `available` is kept as an alias for `mandatory` so
+     * existing QA scripts keep working; `optional` proves an ordinary release
+     * never blocks; `floor` runs the REAL server-floor path end to end - a
+     * live [UpdatePolicy] fetch against the deployed Worker, combined with a
+     * simulated priority-0 Play answer - which is otherwise unreachable on a
+     * sideloaded test phone (the floor only runs for Play installs, and an
+     * adb install cannot fake the Play installer on every device).
      */
     private fun applyDebugOverride(value: String) {
         android.util.Log.d(TAG, "debug override: $value")
@@ -274,9 +344,33 @@ class UpdateGate(private val activity: FragmentActivity) {
                 block(BuildConfig.VERSION_CODE + 1, resuming = false)
 
             "optional" -> {
-                // Simulates a priority 0-3 release: nothing may block.
+                // Simulates a priority 0-3 release: nothing may block, but the
+                // skippable "update ready" dialog is offered (once per code).
                 SettingsManager.updateRequiredForVersion = 0
-                finish(Result.Clear)
+                finish(Result.Optional(BuildConfig.VERSION_CODE + 1))
+            }
+
+            "floor" -> {
+                // The full decide() path with the real backend answer: fetch
+                // the deployed /v1/app-config, then combine it with a synthetic
+                // "update available, priority 0" Play response. If the Worker
+                // floor is above the running versionCode this must BLOCK with
+                // the server floor as the only reason - exactly the state the
+                // v19 rollout was in while every device still read priority 0.
+                UpdatePolicy.fetch(BuildConfig.ANALYTICS_BASE_URL) { policy ->
+                    activity.runOnUiThread {
+                        if (activity.isFinishing || activity.isDestroyed) return@runOnUiThread
+                        decide(
+                            AppUpdate.Inspection(
+                                AppUpdate.Inspection.Status.UpdateAvailable,
+                                BuildConfig.VERSION_CODE + 1,
+                                priority = 0
+                            ),
+                            policy,
+                            silent = false
+                        )
+                    }
+                }
             }
 
             "inprogress" -> block(0, resuming = true)

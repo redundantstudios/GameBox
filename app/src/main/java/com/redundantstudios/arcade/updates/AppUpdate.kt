@@ -267,6 +267,52 @@ object AppUpdate {
         NothingToDo,
     }
 
+    /**
+     * Launch the OPTIONAL update flow for an ordinary (priority 0-3) release.
+     *
+     * FLEXIBLE only: the player keeps playing while it downloads in the
+     * background, and Play restarts the app itself to finish installing -
+     * which is why the dialog copy says the app restarts. There is no
+     * callback to babysit: Play handles consent, download, install and
+     * restart end to end. A failure is logged and nothing else happens;
+     * an optional update must never trap the player the way the mandatory
+     * gate must not let them past.
+     */
+    fun startFlexible(
+        activity: FragmentActivity,
+        launcher: ActivityResultLauncher<IntentSenderRequest>
+    ) {
+        try {
+            val manager = AppUpdateManagerFactory.create(activity)
+            manager.appUpdateInfo.addOnSuccessListener { info ->
+                if (info.updateAvailability() != UpdateAvailability.UPDATE_AVAILABLE) {
+                    android.util.Log.d("AppUpdate", "Flexible: nothing to do")
+                    return@addOnSuccessListener
+                }
+                if (!runCatching {
+                        info.isUpdateTypeAllowed(AppUpdateType.FLEXIBLE)
+                    }.getOrDefault(false)
+                ) {
+                    android.util.Log.w("AppUpdate", "Flexible update not allowed on this device")
+                    return@addOnSuccessListener
+                }
+                try {
+                    manager.startUpdateFlowForResult(
+                        info,
+                        launcher,
+                        AppUpdateOptions.newBuilder(AppUpdateType.FLEXIBLE).build()
+                    )
+                } catch (e: Throwable) {
+                    android.util.Log.w("AppUpdate", "Flexible flow failed: ${e.message}")
+                }
+            }.addOnFailureListener {
+                android.util.Log.w("AppUpdate", "Flexible query failed: ${it.message}")
+            }
+        } catch (e: Throwable) {
+            android.util.Log.w("AppUpdate", "Flexible start failed: ${e.message}")
+        }
+    }
+
     /** How long to wait for Play before treating the check as failed. */
     private const val DEFAULT_TIMEOUT_MS = 12_000L
 }
