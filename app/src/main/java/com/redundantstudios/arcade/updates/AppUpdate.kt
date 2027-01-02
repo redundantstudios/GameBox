@@ -7,12 +7,15 @@ import android.os.Looper
 import androidx.activity.result.ActivityResultLauncher
 import androidx.activity.result.IntentSenderRequest
 import androidx.fragment.app.FragmentActivity
+import com.google.android.gms.tasks.Tasks
+import com.google.android.play.core.appupdate.AppUpdateInfo
 import com.google.android.play.core.appupdate.AppUpdateManagerFactory
 import com.google.android.play.core.appupdate.AppUpdateOptions
 // Play Core 2.x moved these three out of ...core.appupdate into
 // ...core.install.model. The 1.x paths still in most tutorials do not compile.
 import com.google.android.play.core.install.model.AppUpdateType
 import com.google.android.play.core.install.model.UpdateAvailability
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
@@ -24,25 +27,12 @@ import java.util.concurrent.atomic.AtomicBoolean
  * gate therefore asks [UpdateGate] to decide what "no answer" means; this
  * class just reports what Play said.
  *
- * The background notification check ([UpdateCheckWorker]) still uses [check]
- * and [availableVersionCode]. The mandatory gate uses [inspect] because it
- * needs a single, timeout-bounded answer.
+ * The background notification check ([UpdateCheckWorker]) uses
+ * [checkBlocking] on its worker thread so Play's Task callbacks are never
+ * posted to (or waited on from) the main thread. The mandatory gate uses
+ * [inspect] because it needs a single, timeout-bounded answer.
  */
 object AppUpdate {
-
-    enum class State {
-        /** Not installed from Play, Play Store absent, or the task failed. */
-        Unavailable,
-
-        /** Running the newest published version. */
-        UpToDate,
-
-        /** A newer version is published and can be installed. */
-        Available,
-
-        /** We started a flow and Play is still working on it. */
-        InProgress,
-    }
 
     /** One completed answer from Play, with everything the gate needs. */
     data class Inspection(
@@ -109,39 +99,7 @@ object AppUpdate {
 
         try {
             AppUpdateManagerFactory.create(context).appUpdateInfo
-                .addOnSuccessListener { info ->
-                    val status = when (info.updateAvailability()) {
-                        UpdateAvailability.DEVELOPER_TRIGGERED_UPDATE_IN_PROGRESS ->
-                            Inspection.Status.InProgress
-
-                        UpdateAvailability.UPDATE_AVAILABLE ->
-                            Inspection.Status.UpdateAvailable
-
-                        /* UPDATE_NOT_AVAILABLE - and anything newer the SDK
-                           may add - means "nothing to install right now". */
-                        else -> Inspection.Status.UpToDate
-                    }
-
-                    val offered =
-                        if (status == Inspection.Status.UpdateAvailable) {
-                            runCatching { info.availableVersionCode() }.getOrDefault(0)
-                        } else {
-                            0
-                        }
-
-                    /* The update policy lives in this number: Play decides how
-                       strongly an update is pushed, and the gate only blocks
-                       when Play says it is high priority. */
-                    val priority =
-                        runCatching { info.updatePriority() }.getOrDefault(0)
-
-                    android.util.Log.d(
-                        "AppUpdate",
-                        "Play: availability=${info.updateAvailability()} offered=$offered priority=$priority"
-                    )
-
-                    finish(Inspection(status, offered, priority))
-                }
+                .addOnSuccessListener { info -> finish(toInspection(info)) }
                 .addOnFailureListener { e ->
                     android.util.Log.d("AppUpdate", "Play query failed: ${e.message}")
                     finish(Inspection(Inspection.Status.Failed))
@@ -153,47 +111,61 @@ object AppUpdate {
     }
 
     /**
-     * Ask Play what the current state is. Safe from a background [Context] -
-     * only starting a flow needs an Activity. Used by the notification worker.
+     * Worker-only synchronous query, with the same timeout-bounded answer as
+     * [inspect]. MUST be called from a background thread: [Tasks.await] blocks
+     * that thread until Play answers. The notification worker uses this so no
+     * callback is ever delivered to the main thread and no latch is needed.
      */
-    fun check(context: Context, onState: (State) -> Unit) {
-        try {
-            AppUpdateManagerFactory.create(context).appUpdateInfo
-                .addOnSuccessListener { info ->
-                    onState(
-                        when {
-                            info.updateAvailability() ==
-                                UpdateAvailability.DEVELOPER_TRIGGERED_UPDATE_IN_PROGRESS ->
-                                State.InProgress
-
-                            info.updateAvailability() == UpdateAvailability.UPDATE_AVAILABLE ->
-                                State.Available
-
-                            else -> State.UpToDate
-                        }
-                    )
-                }
-                .addOnFailureListener { onState(State.Unavailable) }
-        } catch (_: Throwable) {
-            onState(State.Unavailable)
+    fun checkBlocking(
+        context: Context,
+        timeoutMs: Long = WORKER_TIMEOUT_MS
+    ): Inspection {
+        return try {
+            val info = Tasks.await(
+                AppUpdateManagerFactory.create(context).appUpdateInfo,
+                timeoutMs,
+                TimeUnit.MILLISECONDS
+            )
+            toInspection(info)
+        } catch (e: Throwable) {
+            android.util.Log.d("AppUpdate", "Blocking Play query failed: ${e.message}")
+            Inspection(Inspection.Status.Failed)
         }
     }
 
-    /** versionCode of the update on offer, or 0 when there is nothing to offer. */
-    fun availableVersionCode(context: Context, onResult: (Int) -> Unit) {
-        try {
-            AppUpdateManagerFactory.create(context).appUpdateInfo
-                .addOnSuccessListener { info ->
-                    onResult(
-                        if (info.updateAvailability() == UpdateAvailability.UPDATE_AVAILABLE) {
-                            runCatching { info.availableVersionCode() }.getOrDefault(0)
-                        } else 0
-                    )
-                }
-                .addOnFailureListener { onResult(0) }
-        } catch (_: Throwable) {
-            onResult(0)
+    /** Maps a completed Play answer into the gate/worker inspection type. */
+    private fun toInspection(info: AppUpdateInfo): Inspection {
+        val status = when (info.updateAvailability()) {
+            UpdateAvailability.DEVELOPER_TRIGGERED_UPDATE_IN_PROGRESS ->
+                Inspection.Status.InProgress
+
+            UpdateAvailability.UPDATE_AVAILABLE ->
+                Inspection.Status.UpdateAvailable
+
+            /* UPDATE_NOT_AVAILABLE - and anything newer the SDK may add -
+               means "nothing to install right now". */
+            else -> Inspection.Status.UpToDate
         }
+
+        val offered =
+            if (status == Inspection.Status.UpdateAvailable) {
+                runCatching { info.availableVersionCode() }.getOrDefault(0)
+            } else {
+                0
+            }
+
+        /* The update policy lives in this number: Play decides how strongly
+           an update is pushed, and the gate only blocks when Play says it is
+           high priority. */
+        val priority =
+            runCatching { info.updatePriority() }.getOrDefault(0)
+
+        android.util.Log.d(
+            "AppUpdate",
+            "Play: availability=${info.updateAvailability()} offered=$offered priority=$priority"
+        )
+
+        return Inspection(status, offered, priority)
     }
 
     /**
@@ -313,6 +285,9 @@ object AppUpdate {
         }
     }
 
-    /** How long to wait for Play before treating the check as failed. */
+    /** How long to wait for Play before treating the gate check as failed. */
     private const val DEFAULT_TIMEOUT_MS = 12_000L
+
+    /** Hard cap for the background notification worker's Play query. */
+    private const val WORKER_TIMEOUT_MS = 30_000L
 }
