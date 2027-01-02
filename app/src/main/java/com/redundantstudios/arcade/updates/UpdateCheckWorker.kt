@@ -5,15 +5,14 @@ import androidx.work.Worker
 import androidx.work.WorkerParameters
 import com.redundantstudios.arcade.notifications.ArcadeNotifier
 import com.redundantstudios.arcade.util.SettingsManager
-import java.util.concurrent.CountDownLatch
-import java.util.concurrent.TimeUnit
 
 /**
  * Background update check, every six hours.
  *
  * Only ever runs on a package installed from Play - anything else gets
- * [AppUpdate.State.Unavailable] and this worker does nothing. Cheap enough to
- * run often; the notification is deduped per offered versionCode.
+ * [AppUpdate.Inspection.Status.Failed]/[AppUpdate.Inspection.Status.UpToDate]
+ * and this worker does nothing. Cheap enough to run often; the notification is
+ * deduped per offered versionCode.
  */
 class UpdateCheckWorker(
     context: Context,
@@ -28,40 +27,26 @@ class UpdateCheckWorker(
         // Nothing to say to someone who never asked to hear from us.
         if (!SettingsManager.newsEnabled) return Result.success()
 
-        /* Play's callbacks are posted to the main thread. This worker runs on
-           WorkManager's background thread, so it is the only thread allowed
-           to wait here. Never block inside the callbacks: an earlier version
-           awaited a latch inside AppUpdate.check's callback, which runs on the
-           main thread, and Play vitals recorded ANRs in
-           UpdateCheckWorker.doWork (main thread Timed Waiting in await).
-
-           The notice needs two async answers: is an update available, and if
-           so what versionCode is on offer. `finished` is counted down only
-           after both steps are done (or anything other than Available comes
-           back); the worker thread waits with a timeout so a silent Play
-           Store cannot pin the job. */
-        val finished = CountDownLatch(1)
-        AppUpdate.check(context) { state ->
-            if (state == AppUpdate.State.Available) {
-                AppUpdate.availableVersionCode(context) { offered ->
-                    try {
-                        // Already offered in-app for this release, or already announced.
-                        if (offered > 0 &&
-                            SettingsManager.updatePromptedVersion != offered &&
-                            SettingsManager.updateNotifiedVersion != offered
-                        ) {
-                            SettingsManager.updateNotifiedVersion = offered
-                            ArcadeNotifier.postUpdateAvailable(context, force = true)
-                        }
-                    } finally {
-                        finished.countDown()
-                    }
-                }
-            } else {
-                finished.countDown()
-            }
+        /* WorkManager calls doWork on a background thread. AppUpdate.checkBlocking
+           waits for Play's Task on THIS thread (Tasks.await), never on the main
+           thread: Play's addOnSuccessListener callbacks are posted to main, and
+           an earlier version awaited a CountDownLatch inside one of them, which
+           caused Play Vitals ANRs (main thread Timed Waiting in await). No
+           callback, latch or main-thread work is involved here. */
+        val inspection = AppUpdate.checkBlocking(context)
+        if (inspection.status != AppUpdate.Inspection.Status.UpdateAvailable) {
+            return Result.success()
         }
-        finished.await(30, TimeUnit.SECONDS)
+
+        val offered = inspection.offeredVersionCode
+        // Already offered in-app for this release, or already announced.
+        if (offered > 0 &&
+            SettingsManager.updatePromptedVersion != offered &&
+            SettingsManager.updateNotifiedVersion != offered
+        ) {
+            SettingsManager.updateNotifiedVersion = offered
+            ArcadeNotifier.postUpdateAvailable(context, force = true)
+        }
 
         return Result.success()
     }
