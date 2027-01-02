@@ -77,8 +77,11 @@ android {
 // 1.5.11 / 18 adds Pipe Connect and Parking Panic, and fixes the Play vitals
 // ANR in UpdateCheckWorker: its Play callback runs on the main thread and was
 // blocking there on a CountDownLatch (main tid Timed Waiting in doWork).
-versionCode = 20
-versionName = "1.5.13"
+// 1.5.14 / 21 removes the main-thread Play callbacks and CountDownLatch from
+// UpdateCheckWorker entirely: the Play query now blocks only WorkManager's
+// background thread, with a timeout. Release with In-app update priority = 5.
+versionCode = 21
+versionName = "1.5.14"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
         /* CLOUDFLARE BACKEND ORIGIN (free plan; see backend/cloudflare/README.md).
